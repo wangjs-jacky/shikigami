@@ -1,0 +1,55 @@
+name: Windows trial
+on:
+  push:
+    branches: [spike/leo-windows]
+permissions:
+  contents: read
+jobs:
+  drafts:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun build --compile --target=bun-windows-x64 spike/windows/run.ts --outfile run.exe
+      - run: bun spike/windows/trial.ts run.exe
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: app, shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: app/go.mod, cache-dependency-path: app/go.sum }
+      - name: Compile
+        run: go build -o shikigami-app.exe .
+      - name: Pictures of the made-up data
+        run: |
+          New-Item -ItemType Directory shots | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          foreach ($page in 'home','chats','daily','people','settings') {
+            $p = Start-Process .\shikigami-app.exe -ArgumentList '-demo','-page',$page -PassThru -RedirectStandardError "shots/$page.log"
+            Start-Sleep 12
+            "$page running: $(-not $p.HasExited) window: $($p.MainWindowTitle)"
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $i.Save("$PWD/shots/$page.png")
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            Get-Content "shots/$page.log"
+          }
+      - name: Tests
+        if: always()
+        continue-on-error: true
+        run: go test ./... 2>&1 | Tee-Object shots/tests.txt
+      - name: Installer
+        if: always()
+        continue-on-error: true
+        run: |
+          go tool mygo build -platform windows/amd64 2>&1 | Tee-Object shots/build.txt
+          Get-ChildItem -Recurse build | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app-shots, path: app/shots, retention-days: 7 }
