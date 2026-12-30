@@ -7,7 +7,7 @@ import type { RoundContext, WakeCli } from "../wake-cli.ts";
 import { liveAddresses, spawnerOf, whoAmI } from "../wake-cli.ts";
 import { readState, updateState, type WakeState } from "../wake.ts";
 import { DINGTALK_CHAT } from "./dingtalk/chat.ts";
-import { handed } from "./lark/absent-holder.ts";
+import { endWhole, handed } from "./lark/absent-holder.ts";
 import { permitted } from "./lark/oncall-policy.ts";
 import { clear, tell } from "./lark/notify.ts";
 import { tellOrphans } from "./lark/orphans.ts";
@@ -50,7 +50,11 @@ export function withoutClosed(s: WakeState): WakeState {
 }
 /** Nobody waits for an answer in this chat any more. */
 export const stopWaiting = (app: Side, chat: string, env: NodeJS.ProcessEnv = process.env): boolean =>
-  updateState(env, CHATS[app], (s) => { const n = s.watches.length; s.watches = s.watches.filter((w) => w.chat !== chat); return s.watches.length < n; });
+  updateState(env, CHATS[app], (s) => {
+    const n = s.watches.length, whole = handed(s).find((w) => w.chat === chat);
+    // Its session hears that the chat is the user's again.
+    if (whole !== undefined) endWhole(s, whole);
+    s.watches = s.watches.filter((w) => w.chat !== chat); return s.watches.length < n; });
 
 /** The session that had a whole chat is closed, and so is the one that gave it the chat. */
 const unseenWhole: Record<Locale, (app: string, name: string, n: number, owner: string) => { title: string; text: string }> = {

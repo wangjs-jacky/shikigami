@@ -264,6 +264,17 @@ for (const which of APPS) {
     expect(sent).toEqual([]);
   });
 
+  test(which + ": ended in the App: the session hears of it", async () => {
+    start(which); open();
+    add(ME, "hi");
+    await take(as(ONE), CHAT);
+    expect(desk.leaveChat(CHAT, ONE)).toBe(true);
+    expect(state().watches).toEqual([]);
+    await poll(roster(ONE));
+    expect(woken).toHaveLength(1);
+    expect(words(ONE)).toContain("is no longer yours");
+  });
+
   test(which + ": seven quiet days: the session is told the day before, then the chat goes back", async () => {
     start(which);
     add(ME, "hi");
