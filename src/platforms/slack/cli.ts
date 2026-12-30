@@ -125,7 +125,7 @@ export function slackWake(lang: Locale): WakeCli {
     binary: (env) => slackTokenPath(env),
     runner: (tokenFile) => slackRunner(tokenFile),
     selfIds,
-    ...closedSessions("slack", lang),
+    ...closedSessions("slack", lang, selfIds),
     sent: async (sent, env) => (await import("../oncall-gate.ts")).sessionSent("slack", sent, env),
     may: async ({ env, ...c }) => (await import("../oncall-gate.ts")).gate({ ...c, P: SLACK_CHAT, lang, me: async () => { const { user } = await selfIds(c.run); return user ? [user] : []; } }, env),
     send: (run, kind, args) => send(run, kind, args, lang),

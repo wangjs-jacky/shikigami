@@ -45,6 +45,34 @@ Other sessions may write in the chat meanwhile, and the one that does so with `l
 
 A message that arrived up to two and a half minutes before the session closed counts as unread, unless the session wrote through Shikigami after it. So you may be told of one that was read.
 
+## In WeChat, DingTalk, Slack, Telegram and WhatsApp (beta)
+
+Tell a session "take over the chat with Kim in WeChat", and it runs:
+
+```sh
+shikigami wechat take <chat|name>                                  # this session has the chat; also a group
+shikigami wechat handoff <chat|name> --to <address> --brief <file> # another session has it
+shikigami wechat give-back <chat|name>                             # settled: yours and on-call's again
+```
+
+`dingtalk`, `slack`, `telegram` and `whatsapp` work alike. A session may do this only when you said so to it. Words passed on by another session do not count. Nothing changes until one of these commands runs. It has been tested with made-up data only, not with real accounts.
+
+- On-call stops in that chat. The session is told which messages still wait. A message that on-call has already begun to answer stays with on-call, and the session is told how that ended.
+- A pause, leave, a trial you chose and "show me first" hold for the session too. It cannot promise things you have not agreed to.
+- "Take back everything" also takes back the chats that sessions have, and tells them.
+- When the session is closed, the table above applies. If nobody is left to tell, you are notified.
+- After seven quiet days the chat goes back by itself. The session is told a day before.
+
+In a group, only messages that mention you or answer you wake the session. With `--all` it reads everything that anybody writes there, so it has to ask you first.
+
+| App | What to know |
+| --- | --- |
+| WeChat | Direct chats and groups. Of two accounts, each has its own chats. |
+| DingTalk | Direct chats and groups. An @ to everybody does not count as a mention. |
+| Slack | Direct chats. Channels cannot be taken over yet. |
+| Telegram | Direct chats and groups. |
+| WhatsApp | Direct chats and groups. The tool does not say who is mentioned, so without `--all` only answers to your messages count. The limits on how fast messages go out stay. |
+
 ## Opening a new session
 
 `--spawn` uses `ocs spawn` in the current directory. In Rex the session opens as a tab beside the current one, named after the other person. The chat moves only once the new session is running. If none comes up within 90 seconds, nothing changes.

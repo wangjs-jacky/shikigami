@@ -76,6 +76,10 @@ export interface Message {
   /** Id of the message this one quotes or replies to. */
   reply_to?: string | null;
   thread_id?: string | null;
+  /** In a group: it mentions the user or answers them, as far as the platform says so. */
+  to_me?: boolean;
+  /** Whom it mentions, where the platform gives their ids. */
+  to_ids?: string[];
   /** Order of the message in its chat: larger is later. */
   message_position?: string | number;
   /** Order of the message in its thread: larger is later. */

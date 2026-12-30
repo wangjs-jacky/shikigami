@@ -170,6 +170,8 @@ export interface WakeCli {
   sent?(sent: Sent, env: NodeJS.ProcessEnv): Promise<void>;
   /** Why something may not go out now, by what the user set for the chat; undefined: it may. */
   may?(c: { run: CliRun; kind: "send" | "reply"; args: readonly string[]; owner: string; env: NodeJS.ProcessEnv; /** The user told the session to send it now. */ now: boolean }): Promise<string | undefined>;
+  /** `take`, `handoff` and `give-back`: a session has a whole chat (platforms/take.ts). */
+  whole?(c: { sub: string; rest: string[]; all: boolean; to?: string; brief?: string; env: NodeJS.ProcessEnv; run: CliRun; deliver: (owner: string, text: string, later?: boolean) => Promise<Delivered> }): Promise<void>;
   /** More for `status`: wake targets, JSON fields and lines (Lark's party members). */
   status?(env: NodeJS.ProcessEnv): { owners: string[]; json: Record<string, unknown>; lines: string[]; needsAutostart: boolean };
 }
@@ -767,7 +769,7 @@ function runDm(owner: string, text: string, env: NodeJS.ProcessEnv, later = fals
 
 
 /** Flags of the shared command (`shikigami <platform> …` for platforms without their own command layer). */
-export const WAKE_SPEC = { value: ["to", "for", "as", "interval"], bool: ["json", "wide", "once", "now"], minPos: 1, maxPos: null } as const;
+export const WAKE_SPEC = { value: ["to", "for", "as", "interval", "brief"], bool: ["json", "wide", "once", "now", "all"], minPos: 1, maxPos: null } as const;
 
 /** `shikigami <platform> send|reply|watch|unwatch|list|start|serve|status|stop|autostart`, all from a WakeCli. */
 export async function wakeCommand(cli: WakeCli, parsed: { positional: string[]; flags: Map<string, string | true> }, env: NodeJS.ProcessEnv = process.env): Promise<void> {
@@ -778,7 +780,7 @@ export async function wakeCommand(cli: WakeCli, parsed: { positional: string[]; 
   const flag = (name: string) => { const v = parsed.flags.get(name); return typeof v === "string" ? v : undefined; };
   const allowed: Record<string, string[]> = {
     send: ["to", "for", "wide", "once", "now"], reply: ["to", "for", "once", "now"], watch: ["to", "for", "as", "wide", "once"], unwatch: [], list: ["json"],
-    start: ["interval"], serve: ["interval", "once"], status: ["json"], stop: [], autostart: [],
+    start: ["interval"], serve: ["interval", "once"], status: ["json"], stop: [], autostart: [], ...(cli.whole ? { take: ["all"], handoff: ["to", "brief", "all"], "give-back": [] } : {}),
   };
   if (sub === undefined || allowed[sub] === undefined || (sub === "reply" && cli.send === undefined) || (sub === "send" && cli.send === undefined)) throw new Error(L.usage);
   for (const key of parsed.flags.keys()) if (!allowed[sub]!.includes(key)) throw new Error(L.usage);
@@ -788,7 +790,13 @@ export async function wakeCommand(cli: WakeCli, parsed: { positional: string[]; 
     case "status": if (rest.length !== 0) throw new Error(L.usage); return W.status(parsed.flags.has("json"), L, env);
     case "autostart": if (rest.length !== 1) throw new Error(L.usage); return W.autostart(rest[0], L, env);
     case "stop": if (rest.length !== 0) throw new Error(L.usage); return W.stop(L, env);
-    case "unwatch": if (rest.length !== 1) throw new Error(L.usage); return W.unwatch(rest[0], L, env);
+    case "unwatch": {
+      if (rest.length !== 1) throw new Error(L.usage);
+      // That would end a whole chat without a word to anybody.
+      const whole = readState(env, P).watches.find((w) => w.id === rest[0] && w.sole !== undefined && w.expires > Date.now());
+      if (whole !== undefined && L.whole !== undefined) { console.log(L.whole(whole.chat)); return; }
+      return W.unwatch(rest[0], L, env);
+    }
     case "start": case "serve": {
       if (rest.length !== 0) throw new Error(L.usage);
       const interval = parseInterval(flag("interval"), L, cli.interval);
@@ -802,6 +810,12 @@ export async function wakeCommand(cli: WakeCli, parsed: { positional: string[]; 
   const bin = cli.binary(env);
   if (bin === null) throw new Error(L.noCli);
   const run = cli.runner(bin, env);
+  if (cli.whole !== undefined && ["take", "handoff", "give-back"].includes(sub)) {
+    const to = flag("to"), brief = flag("brief"), all = parsed.flags.has("all");
+    await cli.whole({ sub, rest, all, ...(to !== undefined ? { to } : {}), ...(brief !== undefined ? { brief } : {}), env, run, deliver: (owner, text, later) => W.runDm(owner, text, env, later) });
+    if (sub !== "give-back") await W.reportPoller(L, env);
+    return;
+  }
   const owner = W.resolveOwner(flag("to"), L, env);
   const ttlMs = parseTtl(flag("for"), L);
   const common = { owner, ttlMs, chatWide: parsed.flags.has("wide"), once: parsed.flags.has("once") };

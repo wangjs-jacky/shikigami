@@ -25,10 +25,11 @@ export interface WakeNames {
 
 export function wakeMessages(lang: Locale, n: WakeNames): WakeText {
   const cmd = "shikigami " + n.id, name = n.name[lang], install = n.install[lang], login = n.login[lang], idHint = n.idHint[lang];
-  const p = cmd + ": ";
+  const p = cmd + ": ", whole = ["wechat", "dingtalk", "slack", "telegram", "whatsapp"].includes(n.id), quote = (s: string) => (/^[\w.@-]+$/.test(s) ? s : "'" + s + "'");
   const usage = (to: string, dur: string, sec: string, flags: string) =>
     cmd + " send|reply [--to <" + to + ">] [--for <30m|8h|7d>] [--wide] [--once] -- <" + flags + ">\n" +
     "       " + cmd + " watch <message_id> [--to <" + to + ">] [--for <" + dur + ">] [--wide] [--once] | unwatch <message_id> | list [--json]\n" +
+    (whole ? "       " + cmd + " take <chat> [--all] | handoff <chat> --to <" + to + "> [--brief <file>|-] | give-back <chat>\n" : "") +
     "       " + cmd + " start|serve [--interval <" + sec + ">] [--once] | status [--json] | stop | autostart on|off";
   const texts: Record<Locale, WakeText> = {
   zh: {
@@ -55,6 +56,7 @@ export function wakeMessages(lang: Locale, n: WakeNames): WakeText {
     removed: (id) => p + "不再盯 " + id,
     notWatched: (id) => p + id + " 本来就没在盯",
     none: p + "没有在盯的消息",
+    ...(whole ? { said: (who: string, chat: string) => "[" + name + "] " + who + " 在你接手的聊天里说（会话 " + chat + "）：", whole: (chat: string) => "这个聊天整个归你，只回报要紧的事。办完了交还：" + cmd + " give-back " + quote(chat) } : {}),
     replied: (who, origin, chat) => "[" + name + "] " + who + " 回复了你发的" + name + "消息 " + origin + "（会话 " + chat + "）：",
     replyStyle: replyStyle.zh + firstWord.zh,
     replyHint: "回复用：",
@@ -101,6 +103,7 @@ export function wakeMessages(lang: Locale, n: WakeNames): WakeText {
     removed: (id) => p + "no longer watching " + id,
     notWatched: (id) => p + id + " was not being watched",
     none: p + "no watched messages",
+    ...(whole ? { said: (who: string, chat: string) => "[" + n.id + "] " + who + " wrote in the chat you have taken over (chat " + chat + "):", whole: (chat: string) => "This whole chat is yours. Report only what matters. When it is settled: " + cmd + " give-back " + quote(chat) } : {}),
     replied: (who, origin, chat) => "[" + n.id + "] " + who + " answered your " + name + " message " + origin + " (chat " + chat + "):",
     replyStyle: replyStyle.en + " " + firstWord.en,
     replyHint: "Answer with:",
@@ -147,6 +150,7 @@ export function wakeMessages(lang: Locale, n: WakeNames): WakeText {
     removed: (id) => p + id + " の監視をやめました",
     notWatched: (id) => p + id + " は監視していません",
     none: p + "監視中のメッセージはありません",
+    ...(whole ? { said: (who: string, chat: string) => "[" + n.id + "] 引き継いだチャットで " + who + " さんが書きました（チャット " + chat + "）:", whole: (chat: string) => "このチャットは全体があなたの担当です。重要なことだけ報告してください。終わったら: " + cmd + " give-back " + quote(chat) } : {}),
     replied: (who, origin, chat) => "[" + n.id + "] " + who + " さんが、あなたの " + name + " メッセージ " + origin + " に返信しました（チャット " + chat + "）:",
     replyStyle: replyStyle.en + " " + firstWord.en,
     replyHint: "返信に使うコマンド:",
@@ -193,6 +197,7 @@ export function wakeMessages(lang: Locale, n: WakeNames): WakeText {
     removed: (id) => p + "ya no se vigila " + id,
     notWatched: (id) => p + id + " no se estaba vigilando",
     none: p + "no hay mensajes vigilados",
+    ...(whole ? { said: (who: string, chat: string) => "[" + n.id + "] " + who + " ha escrito en el chat que llevas (chat " + chat + "):", whole: (chat: string) => "Todo este chat es tuyo. Informa solo de lo importante. Cuando esté resuelto: " + cmd + " give-back " + quote(chat) } : {}),
     replied: (who, origin, chat) => "[" + n.id + "] " + who + " respondió a tu mensaje de " + name + " " + origin + " (chat " + chat + "):",
     replyStyle: replyStyle.en + " " + firstWord.en,
     replyHint: "Para responder:",

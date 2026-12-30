@@ -7,7 +7,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locale } from "../../i18n.ts";
-import { handedTo, holder, passedTo, reactionsSince, readState, SOLE_MS, updateState, type Delivered, type WakeState, type Watch } from "../../wake.ts";
+import { defaultChatPlatform, handedTo, holder, passedTo, reactionsSince, readState, SOLE_MS, updateState, type Delivered, type WakeState, type Watch } from "../../wake.ts";
+import type { ChatPlatform } from "../types.ts";
 import { CHAT_ID_RE, larkDir, MESSAGE_ID_RE, parseLarkJson, THREAD_ID_RE, type LarkMessage, type LarkRun } from "./chat.ts";
 import { control } from "./routing.ts";
 import { inChinese, voiceLine } from "../../reply-style.ts";
@@ -137,28 +138,29 @@ export async function targetOf(state: WakeState, args: readonly string[], run: L
   return { replyTo, chat: known?.chat ?? passedTo(state, replyTo, now)?.chat ?? (whole.length > 0 || look ? await ask("+messages-mget", "--message-ids", replyTo) : undefined) };
 }
 
-export interface Direct { chat: string; peer?: string; name: string; latest: { id: string; position: number | null; thread: string | null } }
+export interface Direct { chat: string; peer?: string; name: string; /** Only in the other chat apps: Lark's groups are followed with `party join`. */ group?: true; all?: true; latest: { id: string; position: number | null; thread: string | null } }
 /** Agent party's share of the move (party/party.ts), inside the same change: whose binding it was, and the way back. */
 export type HandParty = (state: WakeState, chat: string, to: string) => { from?: string; back: (state: WakeState) => void };
-type Undo = { watches: Watch[]; added?: string; party: (state: WakeState) => void };
+export type Undo = { watches: Watch[]; added?: string; party: (state: WakeState) => void };
 
 /** Everything that listens in the chat goes to `to`, in one change of the state. Whom it was taken from, and how to undo it. */
-export function moveChat(env: NodeJS.ProcessEnv, d: Direct, to: string, handParty: HandParty, by?: string, now = Date.now()): { from: string[]; moved: number; undo: Undo } {
-  return updateState(env, (state) => {
+export function moveChat(env: NodeJS.ProcessEnv, d: Direct, to: string, handParty: HandParty, by?: string, now = Date.now(), P: ChatPlatform = defaultChatPlatform(), also: (state: WakeState, sole: NonNullable<Watch["sole"]>) => void = () => {}): { from: string[]; moved: number; undo: Undo } {
+  return updateState(env, P, (state) => {
     const here = state.watches.filter((w) => w.chat === d.chat && w.expires > now), bound = handParty(state, d.chat, to);
     const undo: Undo = { watches: structuredClone(here), party: bound.back };
     const from = [...new Set([...here.map((w) => w.owner), ...(bound.from !== undefined ? [bound.from] : [])])].filter((o) => o !== to);
     let last = here.reduce<Watch | undefined>((best, w) => (best === undefined || w.created > best.created ? w : best), undefined);
-    for (const w of here) { w.owner = to; w.p2p = true; delete w.once; delete w.sole; }
+    for (const w of here) { w.owner = to; w.p2p = d.group !== true; delete w.once; delete w.sole; }
     if (last === undefined) {
       // Nobody waited for anything: listen from the newest message on.
-      last = { id: d.latest.id, chat: d.chat, as: "user", owner: to, created: now, expires: now, position: d.latest.position, thread: d.latest.thread, chatWide: true, p2p: true, replies: [], reactions: reactionsSince(now) };
+      last = { id: d.latest.id, chat: d.chat, as: "user", owner: to, created: now, expires: now, position: d.latest.position, thread: d.latest.thread, chatWide: true, p2p: d.group !== true, replies: [], ...(P.reactions === true ? { reactions: reactionsSince(now) } : {}) };
       state.watches.push(last);
       undo.added = last.id;
     }
     last.chatWide = true;
     const giver = by ?? from[0];
-    last.sole = { at: now, seen: now, name: d.name, ...(d.peer !== undefined ? { peer: d.peer } : {}), ...(giver !== undefined ? { from: giver } : {}) };
+    last.sole = { at: now, seen: now, name: d.name, ...(d.peer !== undefined ? { peer: d.peer } : {}), ...(giver !== undefined ? { from: giver } : {}), ...(d.group ? { group: true as const } : {}), ...(d.all ? { all: true as const } : {}) };
+    also(state, last.sole);
     last.expires = Math.max(last.expires, now + SOLE_MS);
     state.heard = { ...state.heard, ["user:" + d.chat]: now };
     const c = bound.from !== undefined ? control(state) : undefined;
@@ -168,8 +170,8 @@ export function moveChat(env: NodeJS.ProcessEnv, d: Direct, to: string, handPart
 }
 
 /** Back to how it was, unless somebody else has taken the chat meanwhile. What was answered in between stays answered. */
-export function moveBack(env: NodeJS.ProcessEnv, chat: string, to: string, undo: Undo): void {
-  updateState(env, (state) => {
+export function moveBack(env: NodeJS.ProcessEnv, chat: string, to: string, undo: Undo, P: ChatPlatform = defaultChatPlatform()): void {
+  updateState(env, P, (state) => {
     if (holder(state, chat)?.owner !== to) return;
     for (const old of undo.watches) {
       const w = state.watches.find((x) => x.id === old.id);
@@ -185,8 +187,8 @@ export function moveBack(env: NodeJS.ProcessEnv, chat: string, to: string, undo:
 }
 
 /** Stop following a direct chat altogether. How many watches ended. */
-export function release(env: NodeJS.ProcessEnv, chat: string): number {
-  return updateState(env, (state) => { const had = state.watches.length; state.watches = state.watches.filter((w) => w.chat !== chat); for (const s of Object.values(state.senders ?? {})) if (s.chat === chat) s.over = true; return had - state.watches.length; });
+export function release(env: NodeJS.ProcessEnv, chat: string, P: ChatPlatform = defaultChatPlatform()): number {
+  return updateState(env, P, (state) => { const had = state.watches.length; state.watches = state.watches.filter((w) => w.chat !== chat); for (const s of Object.values(state.senders ?? {})) if (s.chat === chat) s.over = true; return had - state.watches.length; });
 }
 
 /** The direct chat behind an open_id or oc_ id, its other person and its newest message. */

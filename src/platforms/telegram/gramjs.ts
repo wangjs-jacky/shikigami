@@ -138,7 +138,7 @@ async function peer(tg: Client, chat: string) {
 }
 
 interface GramMessage {
-  id: number; date?: number; message?: string; out?: boolean; className?: string;
+  id: number; date?: number; message?: string; out?: boolean; mentioned?: boolean; className?: string;
   senderId?: { toString(): string } | null;
   sender?: { firstName?: string | null; lastName?: string | null; username?: string | null; title?: string | null; bot?: boolean | null } | null;
   media?: { className?: string } | null;
@@ -171,6 +171,7 @@ export function rowFromGram(m: GramMessage): TelegramRow {
     sender: { id: m.senderId ? m.senderId.toString() : undefined, name, bot: s?.bot === true },
     reply_to: r !== null && !topicRoot && typeof r.replyToMsgId === "number" ? r.replyToMsgId : null,
     service: m.className === "MessageService",
+    ...(m.mentioned === true ? { to_me: true } : {}),
     ...(media ? { media } : {}),
   };
 }

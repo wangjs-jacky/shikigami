@@ -25,6 +25,8 @@ export interface TelegramRow {
   sender: { id?: string; name?: string; bot?: boolean };
   /** The message this one quotes, in the same chat. */
   reply_to: number | null;
+  /** It mentions this account or answers it. */
+  to_me?: boolean;
   /** A service message (joined, pinned, title changed…). */
   service: boolean;
   /** image, audio, media, file, sticker or other: there is more than the text. */
@@ -71,6 +73,7 @@ export function toTelegramMessage(row: TelegramRow, chat: string): Message {
     sender: { id: row.sender.id, name: row.sender.name, sender_type: row.sender.bot === true ? "bot" : "user" },
     reply_to: row.reply_to !== null && row.reply_to > 0 ? telegramId(chat, row.reply_to) : null,
     thread_id: null,
+    ...(row.to_me === true && !row.out ? { to_me: true } : {}),
     // Message ids grow within a chat; two messages never share one.
     message_position: row.id,
     time: row.date * 1000,

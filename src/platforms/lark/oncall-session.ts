@@ -25,7 +25,7 @@ const OPEN_MS = 10 * 60_000;
 const KEEP = 20;
 
 /** How a session reads the recent messages of a chat. account: of two in one app the one to read in, which may stand in front of the chat's id. */
-const READ: Record<ChatApp, (chat: string, self: string, account?: string) => string> = {
+export const READ: Record<ChatApp, (chat: string, self: string, account?: string) => string> = {
   lark: (chat) => "lark-cli im +chat-messages-list --chat-id " + chat + " --as user --order desc --page-size 30 --no-reactions",
   wechat: (chat, _self, account = "") => "wechat-use " + (account ? "--account " + account + " " : "") + "history " + chat.slice(chat.indexOf("~") + 1) + " --brief --full --strip-xml --no-images -n 30",
   dingtalk: (chat) => "dws chat +chat-messages --group " + chat + " --limit 30 --no-reactions --format json",
@@ -263,6 +263,11 @@ export async function say(desk: Desk, chat: string, text: string, agreed = false
   if (!text.trim()) throw Error("Nothing to send");
   if (!desk.get("session:" + chat)) throw Error("No on-call session for this chat");
   if ((desk.api.owner = desk.api.identity()) !== desk.plan()?.owner) throw Error(APPS[desk.app].en + " account changed");
+  if (desk.app !== "lark") {
+    const [{ takenBy }, { CHATS }, { whoAmI }] = await Promise.all([import("../take.ts"), import("../side-faults.ts"), import("../../wake-cli.ts")]);
+    const taken = takenBy(process.env, CHATS[desk.app], { chat }, () => whoAmI(process.env), localeOf(desk.get("locale")));
+    if (taken !== undefined) throw Error(taken);
+  }
   const no = await desk.vet(chat, text, agreed);
   if (no !== undefined) throw Error("Not sent. " + no);
   desk.set("said:" + chat, [textHash(text), ...(desk.get<string[]>("said:" + chat) ?? [])].slice(0, KEEP));

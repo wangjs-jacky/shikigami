@@ -39,6 +39,7 @@ export function toMessage(raw: Json): Message | null {
       sender_type: str(raw.senderType),
     },
     reply_to: (quoted && str(first(quoted, ["messageId", "openMessageId", "openMsgId", "msgId"]))) ?? str(raw.quotedMessageId) ?? null,
+    ...(Array.isArray(raw.atOpenDingTalkIds) && raw.atOpenDingTalkIds.length > 0 ? { to_ids: raw.atOpenDingTalkIds.map(String) } : {}),
     thread_id: str(first(raw, ["threadId", "openConvThreadId", "topicId"])) ?? null,
     // DingTalk has no sequence number: order by send time (ChatPlatform.positionsMayTie).
     ...(time !== null ? { message_position: time, thread_message_position: time, time } : {}),

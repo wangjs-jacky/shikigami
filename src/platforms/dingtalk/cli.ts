@@ -143,7 +143,7 @@ export function dingtalkWake(lang: Locale, env: NodeJS.ProcessEnv = process.env)
     binary: (env) => dwsPath(env),
     runner: (bin, env) => dwsRunner(bin, env),
     selfIds: async (run) => ({ user: (await selfIds(run, env)).user }),
-    ...closedSessions("dingtalk", lang),
+    ...closedSessions("dingtalk", lang, async (run) => ({ user: (await selfIds(run, env)).user })),
     listen: listenDingtalk,
     sent: async (sent, env) => (await import("../oncall-gate.ts")).sessionSent("dingtalk", sent, env),
     may: async ({ env, ...c }) => (await import("../oncall-gate.ts")).gate({ ...c, P: DINGTALK_CHAT, lang, me: async () => (await selfIds(c.run, env)).user ?? [] }, env),

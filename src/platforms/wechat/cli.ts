@@ -159,7 +159,7 @@ export function wechatWake(lang: Locale): WakeCli {
       const to = await route(c.run, c.args, lang);
       return typeof to === "string" ? to : (await import("../oncall-gate.ts")).gate({ ...c, account: to.account, P: WECHAT_CHAT, lang, me: async () => [WECHAT_SELF] }, env);
     },
-    ...closedSessions("wechat", lang),
+    ...closedSessions("wechat", lang, async () => ({ user: WECHAT_SELF })),
     send: (run, kind, args) => send(run, kind, args, lang),
   };
 }

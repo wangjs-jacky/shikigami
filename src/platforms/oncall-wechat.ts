@@ -30,7 +30,7 @@ import type { OwnChat } from "./own-chat.ts";
 import type { CliRun } from "./types.ts";
 import { sayTrouble, stopWaiting, withoutClosed } from "./side-faults.ts";
 import { accountWords, as, firstOf, joinChat, signedIn, splitChat, title, told, type Account, unclear, type Told } from "./wechat/accounts.ts";
-import { WECHAT_CHAT, WECHAT_CHAT_RE, WECHAT_SELF, accountsOf, isObject, json, toWechatMessage, wechatCliPath } from "./wechat/chat.ts";
+import { WECHAT_CHAT, WECHAT_CHAT_RE, WECHAT_SELF, accountsOf, isObject, json, toWechatMessage, wechatCliPath, wechatToMe } from "./wechat/chat.ts";
 
 /** Accounts that are not a person. */
 const SYSTEM = /^(?:gh_.*|filehelper|weixin|fmessage|medianote|floatbottle|newsapp|notifymessage|qqmail|tmessage)$/;
@@ -239,8 +239,7 @@ export class WechatApi implements DeskApi {
       if (m === null) return [];
       const own = m.sender?.id === WECHAT_SELF;
       // A quoted reply is text too; stickers need no answer.
-      // With @, or as a reply to the user: the one quoted is `chat_user` in a group and `from_user` elsewhere.
-      const to = row.is_mentioned === true || (isObject(row.refer) && this.owner !== "" && (row.refer.chat_user === this.owner || row.refer.from_user === this.owner));
+      const to = wechatToMe(row, this.owner);
       const type = m.msg_type === "emoticon" ? "sticker" : isObject(row.refer) ? "text" : m.msg_type;
       return unmarked([{ ...m, msg_type: type, content: String(m.content).trim(), sender: { ...m.sender, id: own ? this.owner : m.sender?.id && this.id(m.sender.id), sender_type: "user" }, ...(to && !own ? { to_me: true } : {}) } as LarkMessage], this.owner);
     });

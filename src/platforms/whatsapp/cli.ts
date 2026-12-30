@@ -129,7 +129,7 @@ export function whatsappWake(lang: Locale): WakeCli {
     binary: (env) => (linkedOnce(env) ? wacliPath(env) : null),
     runner: (bin, env) => wacliRunner(bin, env),
     selfIds: async () => ({ user: ME }),
-    ...closedSessions("whatsapp", lang),
+    ...closedSessions("whatsapp", lang, async () => ({ user: ME })),
     sent: async (sent, env) => (await import("../oncall-gate.ts")).sessionSent("whatsapp", sent, env),
     may: async ({ env, ...c }) => (await import("../oncall-gate.ts")).gate({ ...c, P: WHATSAPP_CHAT, lang, me: async () => [ME] }, env),
     listen: (c) => listenWhatsapp(c),

@@ -54,6 +54,8 @@ function idText(v: unknown): string | undefined {
   return undefined;
 }
 
+/** `self`: the user's own wxid, where it is known. The one quoted is `chat_user` in a group and `from_user` elsewhere. */
+export const wechatToMe = (row: Json, self: string): boolean => row.is_mentioned === true || (isObject(row.refer) && self !== "" && (row.refer.chat_user === self || row.refer.from_user === self));
 export function toWechatMessage(row: Json, chat: string): Message | null {
   const id = idText(row.server_id_str) ?? idText(row.server_id);
   if (id === undefined || !WECHAT_MESSAGE_RE.test(id)) return null;
@@ -90,7 +92,8 @@ export async function history(run: CliRun, chat: string, sinceSeconds: number, c
       "--json", "-n", String(LIMIT), "--no-images", "--no-transcribe"]));
     if (!r.ok) return r;
     const rows = (isObject(r.value) && Array.isArray(r.value.rows) ? r.value.rows : Array.isArray(r.value) ? r.value : []).filter(isObject);
-    for (const m of rows.map((x) => toWechatMessage(x, called))) if (m !== null) byId.set(String(m.message_id), account && m.sender?.id && m.sender.id !== WECHAT_SELF ? { ...m, sender: { ...m.sender, id: joinChat(account, m.sender.id) } } : m);
+    const self = account || rows.map((x) => (x.sender_is_self === true ? x.sender_wxid : undefined)).find((x): x is string => typeof x === "string" && x !== "") || first?.id || ownerIn(firstDesk()) || "";
+    for (const m of rows.map((x) => { const m = toWechatMessage(x, called); return m !== null && m.sender?.id !== WECHAT_SELF && wechatToMe(x, self) ? { ...m, to_me: true } : m; })) if (m !== null) byId.set(String(m.message_id), account && m.sender?.id && m.sender.id !== WECHAT_SELF ? { ...m, sender: { ...m.sender, id: joinChat(account, m.sender.id) } } : m);
     if (rows.length < LIMIT) return { ok: true, value: { messages: sorted(byId), hasMore: false } };
     const oldest = Math.min(...rows.map((x) => Number(x.create_time)).filter(Number.isFinite));
     // --until is exclusive: a page of one second only would never move on.

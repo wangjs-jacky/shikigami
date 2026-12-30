@@ -87,7 +87,7 @@ const TALK_MS = 3_600_000, TALKS_KEEP = 200;
 const TOPIC_MS = 30 * 60_000;
 
 /** Lark: the platform of every state written before there was a choice. */
-const defaultChatPlatform = () => chatPlatform("lark");
+export const defaultChatPlatform = () => chatPlatform("lark");
 
 /** A watch that follows reactions from `since` on. */
 export const reactionsSince = (since: number): NonNullable<Watch["reactions"]> => ({ since, seen: [] });
@@ -144,6 +144,12 @@ export interface Sole {
   at: number; peer?: string; name?: string;
   /** The session that handed the chat over. */
   from?: string;
+  /** A group, and whether everything there counts or only what mentions the user or answers them. */
+  group?: true; all?: true;
+  /** The user was told that nobody has seen what came. */
+  told?: number;
+  /** The session was told that the chat goes back soon. */
+  warned?: number;
   /** Looks in a row that did not find the session, the last look, and the last that found it. */
   misses?: number; looked?: number; seen?: number; gone?: number;
   /** On-call has begun to answer here. */
@@ -151,12 +157,16 @@ export interface Sole {
   /** What the session was woken for lately: closed right after, it may never have read it. */
   sent?: Came[];
   /** What came while it was gone, and who was told. */
-  waiting?: (Came & { to?: "session" | "oncall" })[];
+  waiting?: (Came & { to?: "session" | "oncall" | "user" })[];
 }
 export interface About { subject: string; who: string }
 
+/** What the session of a whole chat has to be told: the user took it back; or what became of a message that on-call had begun to answer. */
+export interface Tell { owner: string; chat: string; name: string; what: "back" | "sent" | "unsent" | "unclear"; ids: string[]; tries?: number }
+
 export interface WakeState {
   v: 1;
+  tell?: Tell[];
   watches: Watch[];
   /** "<as>:<chat>" → last handled message position. */
   chats: Record<string, number>;
@@ -501,6 +511,19 @@ export function routeChatMessage(watches: readonly Watch[], message: Message, ma
   return newest(watches.filter((w) => wants(w) && (position === null || w.position === null || position > w.position)));
 }
 
+/** Which of these mention the user or answer something from their account. Null: it could not be read. */
+export async function meantForMe(source: Pick<ChatSource, "lookup">, messages: readonly Message[], listed: readonly Message[], own: (m: Message) => boolean, watches: readonly Pick<Watch, "id" | "replies">[] = [], self: readonly string[] = []): Promise<Set<string> | null> {
+  const named = (m: Message) => m.to_me === true || m.to_ids?.some((x) => self.includes(x)) === true;
+  const mine = new Set([...listed.filter(own).map((m) => String(m.message_id)), ...watches.flatMap((w) => [w.id, ...w.replies])]), seen = new Set(listed.map((m) => m.message_id));
+  const older = [...new Set(messages.filter((m) => !named(m) && !own(m)).map((m) => m.reply_to).filter((x): x is string => typeof x === "string" && x !== "" && !mine.has(x) && !seen.has(x)))];
+  if (older.length > 0) {
+    const r = await source.lookup("user", older);
+    if (!r.ok) return null;
+    for (const m of r.value) if (own(m)) mine.add(String(m.message_id));
+  }
+  return new Set(messages.filter((m) => !own(m) && (named(m) || (typeof m.reply_to === "string" && mine.has(m.reply_to)))).map((m) => String(m.message_id)));
+}
+
 /** When a message was sent: its `time`, else its local create_time. */
 export function messageTime(m: Message): number | null {
   return typeof m.time === "number" && Number.isFinite(m.time) ? m.time : localTime(m.create_time);
@@ -514,6 +537,8 @@ export interface NoteText {
   replied: (name: string, origin: string, chat: string) => string;
   /** Instead of `replied` in a direct chat when the message quotes nothing. */
   wrote?: (name: string, chat: string) => string;
+  /** In a chat that the session has as a whole. */
+  said?: (name: string, chat: string) => string;
   /** Instead of `replied` when the message is not an answer but fits a watch's conditions. */
   matched?: (name: string, match: string, chat: string) => string;
   replyHint: string;
@@ -574,7 +599,7 @@ export function wakeNote(message: Message, watch: Watch, inThread: boolean, T: N
   const reply = platform.replyCommand(message, inThread);
   // Header and the way to answer first, so a cut can only ever lose the tail of the quoted text.
   const build = (room: number) => { const content = clip(whole, room); return [
-    watch.match !== undefined && T.matched !== undefined ? T.matched(name, matchText(watch.match), watch.chat) : T.replied(name, watch.id, watch.chat),
+    watch.match !== undefined && T.matched !== undefined ? T.matched(name, matchText(watch.match), watch.chat) : watch.sole !== undefined && !message.reply_to && T.said !== undefined ? T.said(name, watch.chat) : T.replied(name, watch.id, watch.chat),
     T.replyHint + " " + reply,
     watch.sole !== undefined && T.whole !== undefined ? T.whole(watch.chat) : watch.once === true ? T.ended : T.stop(watch.id),
     ...(T.aside !== undefined ? [T.aside] : []),
@@ -1028,10 +1053,14 @@ export async function pollOnce(deps: PollDeps): Promise<PollReport> {
     const messages = listed
       .filter((m) => after(num(m.message_position) ?? -Infinity, cursor))
       .sort((a, b) => num(a.message_position)! - num(b.message_position)!);
+    // A group that a session has: unless it wanted everything, only what is meant for the user.
+    const only = as === "user" ? handedTo(readState(env, platform), chat, now())?.sole : undefined;
+    const meant = only?.group === true && only.all !== true ? await meantForMe(source, messages, listed, (m) => own(m, as), watches, [deps.selfIds[as]].flat().filter((x) => x !== undefined)) : undefined;
+    if (meant === null) return; // not known yet; next round
     let reached = cursor;
     let complete = !partial || lastRead > 0;
     for (const m of messages) {
-      if (!skip(m, watchIds, as)) {
+      if (!skip(m, watchIds, as) && (meant === undefined || meant.has(String(m.message_id)))) {
         const watch = routeChatMessage(readState(env, platform).watches.filter((w) => w.as + ":" + w.chat === key), m, platform.matches);
         const went = await deliverOne(m, watches, watch, false, listed);
         if (went === null) deps.log("not routed: " + String(m.message_id) + " in " + chat + " is not a reply to a watched message (watch with --wide for every message)");

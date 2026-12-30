@@ -98,7 +98,7 @@ export function telegramWake(lang: Locale): WakeCli {
     binary: (env) => telegramSessionPath(env),
     runner: (path) => telegramRunner(path),
     selfIds,
-    ...closedSessions("telegram", lang),
+    ...closedSessions("telegram", lang, selfIds),
     sent: async (sent, env) => (await import("../oncall-gate.ts")).sessionSent("telegram", sent, env),
     may: async ({ env, ...c }) => (await import("../oncall-gate.ts")).gate({ ...c, P: TELEGRAM_CHAT, lang, me: async () => { const { user } = await selfIds(c.run); return user ? [user] : []; } }, env),
     send: (run, kind, args) => send(run, kind, args, lang),

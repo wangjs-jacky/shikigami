@@ -75,9 +75,9 @@ import { markOf, OFF, voiceOf } from "../../voice.ts";
 import { confined, troubleOf } from "../../confined.ts";
 import { whyRun } from "../../run-trouble.ts";
 import { binding, control, giveUp, held, isAnswer, publish, REST_MS } from "./routing.ts";
-import { handed, UNREAD_MS } from "./absent-holder.ts";
+import { endWhole, handed, UNREAD_MS } from "./absent-holder.ts";
 import type { ChatPlatform } from "../types.ts";
-import { canWait, deaf, handedTo, hangs, updateState, readState, type WakeState } from "../../wake.ts";
+import { canWait, deaf, handedTo, hangs, holder, updateState, readState, type Tell, type WakeState } from "../../wake.ts";
 import { larkTime, type LarkMessage } from "./chat.ts";
 import { People } from "./people-view.ts";
 import { selfNote } from "./self-note.ts";
@@ -445,7 +445,7 @@ export class Desk {
   /** Ends all coverage of every app, before the service is removed. */
   async standDown(): Promise<void> {
     if (this.plan()) return void (await this.command("off"));
-    for (const other of this.others) if (other.plan()) other.applySelection(other.plan(), "stop");
+    for (const other of this.others) { if (other.plan()) other.applySelection(other.plan(), "stop"); other.takeBack(); }
     this.set("prepared", null);
   }
   status() {
@@ -619,6 +619,7 @@ export class Desk {
     if (everything && (p || this.isSetUp())) {
       const failed = this.stopOthers();
       if (p) this.applySelection(p, "stop");
+      for (const d of [this, ...this.others]) d.takeBack();
       if (failed.length > 0) {
         const l = localeOf(this.get("locale"));
         await tell(this, stillOn(process.platform)[l](failed.map((x) => APPS[x.app][l]).join(l === "zh" || l === "ja" ? "、" : ", ")), { id: "still-on", tier: "fault", title: "Shikigami" }).catch(() => {});
@@ -1007,7 +1008,9 @@ export class Desk {
     return !routes(wake).some((r) => r.chat === chat);
   }
   async scan(p: Plan, t: Target) {
-    if (!this.available(p, t)) return;
+    // A session took the chat while an answer was going out: what became of it is still found out, and nothing else done.
+    const settles = this.settles(p, t);
+    if (!settles && !this.available(p, t)) return;
     const d = this.get<Drill>("drill");
     const r =
       this.get<State>("room:" + t.chat) ??
@@ -1038,8 +1041,9 @@ export class Desk {
       this.save(p, r, "superseded");
       return;
     }
-    if (!this.available(p, t)) return;
-    if (this.trial()) return this.tryOut(p, t, r, messages);
+    if (!settles && !this.available(p, t)) return;
+    if (settles && r.status !== "sending") return;
+    if (this.trial() && !settles) return this.tryOut(p, t, r, messages);
     if (r.status === "handoff") {
       const last = r.spoke?.id, old = !r.spoke;
       if (this.rests(p, r, messages)) {
@@ -1059,6 +1063,7 @@ export class Desk {
       r.again = undefined;
     }
     if (r.status === "sending") {
+      const answered = r.pending;
       const i = messages.findIndex(
         (m) => m.sender?.id === p.owner && hash(m.content || "") === r.sent,
       );
@@ -1072,7 +1077,8 @@ export class Desk {
         r.look = undefined;
         if (told?.text) this.set("told:" + t.chat, { ...told, end: "sent" } satisfies Told);
         this.save(p, r, "delivered", look ? "look" : undefined);
-      } else if (now() - r.at > 30000) { this.set("told:" + t.chat, null); this.save(p, r, "review", "sent"); }
+        this.tellHolder(t, answered, "sent");
+      } else if (now() - r.at > 30000) { this.set("told:" + t.chat, null); this.save(p, r, "review", "sent"); this.tellHolder(t, answered, "unclear"); }
       return;
     }
     const cut = r.cursor
@@ -1722,7 +1728,8 @@ export class Desk {
       });
     } catch (e) {
       if (this.plan().epoch !== p.epoch) return;
-      if (claimed && e instanceof NotSent) this.unclaim(m.message_id!);
+      // The session that has taken the chat meanwhile answers it then.
+      if (claimed && e instanceof NotSent && !this.tellHolder(t, m.message_id, "unsent")) this.unclaim(m.message_id!);
       if (e instanceof Given) {
         r.ready = r.previous = r.look = undefined;
         r.cursor = m.message_id;
@@ -1749,6 +1756,32 @@ export class Desk {
   private missed(t: Target, id: string): boolean {
     const wakes = this.wakes();
     return unseen(wakes === undefined ? readState() : readState(process.env, wakes), t.in ?? t.chat, id);
+  }
+  /** An answer was on its way when a session took the chat. */
+  private settles(p: Plan, t: Target): boolean {
+    const wakes = this.wakes();
+    return wakes !== undefined && !this.stopping && this.plan().epoch === p.epoch && this.get<State | null>("room:" + t.chat)?.status === "sending" && holder(readState(process.env, wakes), t.in ?? t.chat) !== undefined;
+  }
+  /** Tells the session that has the whole chat what became of a message that on-call had begun to answer. False: none has it. */
+  private tellHolder(t: Target, id: string | undefined, what: Tell["what"]): boolean {
+    const wakes = this.wakes(), chat = t.in ?? t.chat;
+    if (wakes === undefined || id === undefined || holder(readState(process.env, wakes), chat) === undefined) return false;
+    return updateState(process.env, wakes, (state) => {
+      const w = holder(state, chat);
+      if (w === undefined) return false;
+      state.tell = [...(state.tell ?? []), { owner: w.owner, chat, name: w.sole?.name ?? t.name, what, ids: [id] }].slice(-50);
+      // If that session is closed before it hears of it, this counts as unseen.
+      if (what === "unsent" && w.sole !== undefined) w.sole.sent = [...(w.sole.sent ?? []), { id, at: now() }].slice(-50);
+      return true;
+    });
+  }
+  /** Whole chats of this app that sessions have go back to the user; their sessions are told by the poller. */
+  private takeBack(): void {
+    const wakes = this.wakes();
+    if (wakes === undefined || !handed(readState(process.env, wakes)).some((w) => this.holds(w.chat))) return;
+    updateState(process.env, wakes, (state) => {
+      for (const w of handed(state).filter((x) => this.holds(x.chat))) endWhole(state, w);
+    });
   }
   /** Nothing went out: a session may have the message. */
   private unclaim(id: string): void {
@@ -1822,20 +1855,21 @@ export class Desk {
   /** Direct chats whose session is gone (absent-holder.ts): go on after the last message sent from this account, so that what
    * the session itself wrote does not count as the user speaking and nothing it may have missed is left out. */
   private async standIn(p: Plan, targets: Map<string, Target>) {
+    const wakes = this.wakes(), whole = <T>(change: (state: WakeState) => T): T => (wakes === undefined ? updateState(process.env, change) : updateState(process.env, wakes, change));
     for (const w of handed(this.wake())) {
       const s = w.sole, old = this.get<State>("room:" + w.chat);
       if (s.gone === undefined || s.taken !== undefined) continue;
       const from = Math.max(p.targets[w.chat]?.since ?? p.allSince, Math.min((s.seen ?? s.at) - UNREAD_MS, ...(s.waiting ?? []).map((x) => x.at)));
-      const target: Target = { chat: w.chat, scope: "person", name: s.name ?? w.chat, ...(s.peer !== undefined ? { peer: s.peer } : {}), since: from - 10 * 60_000 };
-      if (old?.status === "sending" || !this.available(p, target)) continue;
+      const target: Target = { chat: w.chat, scope: s.group ? "group" : "person", name: s.name ?? w.chat, ...(s.peer !== undefined ? { peer: s.peer } : {}), since: from - 10 * 60_000 };
+      if (old?.status === "sending" || this.byThread(target) || !this.available(p, target)) continue;
       const { messages } = await this.api.read(target), missed = new Set((s.waiting ?? []).filter((x) => x.at >= from).map((x) => x.id));
       // Lark gives the time to the minute.
-      const last = messages.find((m) => m.sender?.id === p.owner || (!missed.has(m.message_id!) && (larkTime(m.create_time) ?? 0) < Math.floor(from / 60_000) * 60_000));
+      const last = messages.find((m) => m.sender?.id === p.owner || (!missed.has(m.message_id!) && (wakes !== undefined ? writtenAt(m) < from : (larkTime(m.create_time) ?? 0) < Math.floor(from / 60_000) * 60_000)));
       if (this.plan().epoch !== p.epoch || !this.available(p, target)) continue;
       if (old?.run) stopRun(old.run);
       this.set("room:" + w.chat, { target, since: target.since, ...(last ? { cursor: last.message_id } : {}), own: [], turns: 0, status: "discovered", at: now() });
       this.event(w.chat, "fallback", w.owner);
-      updateState(process.env, (state) => { const x = handedTo(state, w.chat); if (x?.sole === undefined || x.sole.gone !== s.gone) return; x.sole.taken = now(); for (const m of x.sole.waiting ?? []) if (missed.has(m.id)) m.to ??= "oncall"; });
+      whole((state) => { const x = handedTo(state, w.chat); if (x?.sole === undefined || x.sole.gone !== s.gone) return; x.sole.taken = now(); for (const m of x.sole.waiting ?? []) if (missed.has(m.id)) m.to ??= "oncall"; });
       targets.set(w.chat, target);
     }
   }
@@ -1886,7 +1920,7 @@ export class Desk {
     if (this.activeService && p.allSince && !this.trial()) await this.assignments(p, targets);
     let failure = "";
     this.progress.at("stand-in");
-    if (this.app === "lark" && !this.trial()) await this.standIn(p, targets).catch((error) => { failure = report(error); });
+    if (!this.trial()) await this.standIn(p, targets).catch((error) => { failure = report(error); });
     const search = this.get<number>("search") || p.allSince;
     if (p.allSince && now() - search > 8000) {
       this.progress.at("search");

@@ -54,7 +54,7 @@ export function routes(
   }
   for (const w of wake.watches) {
     // Handed to a session that is not running: on-call may answer.
-    if (w.expires <= now || (w.p2p === true && handedTo(wake, w.chat, now)?.sole?.gone !== undefined)) continue;
+    if (w.expires <= now || handedTo(wake, w.chat, now)?.sole?.gone !== undefined) continue;
     const route = byChat.get(w.chat) ?? {
       chat: w.chat,
       name: "",
