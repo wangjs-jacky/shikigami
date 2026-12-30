@@ -92,6 +92,10 @@ const defaultChatPlatform = () => chatPlatform("lark");
 /** A watch that follows reactions from `since` on. */
 export const reactionsSince = (since: number): NonNullable<Watch["reactions"]> => ({ since, seen: [] });
 
+/** A message for the session of a whole chat. `done`: something was written from the user's account after it, by whomever. */
+interface Came { id: string; at: number; position?: number; done?: true }
+const placed = (m: Message): { position?: number } => { const position = num(m.message_position); return position === null ? {} : { position }; };
+
 export interface Watch {
   /** The registered outgoing message. */
   id: string;
@@ -145,9 +149,9 @@ export interface Sole {
   /** On-call has begun to answer here. */
   taken?: number;
   /** What the session was woken for lately: closed right after, it may never have read it. */
-  sent?: { id: string; at: number }[];
+  sent?: Came[];
   /** What came while it was gone, and who was told. */
-  waiting?: { id: string; at: number; to?: "session" | "oncall" }[];
+  waiting?: (Came & { to?: "session" | "oncall" })[];
 }
 export interface About { subject: string; who: string }
 
@@ -705,7 +709,7 @@ export async function wakeFor(deps: PollDeps, report: Pick<PollReport, "delivere
     // Missing at the last look: the next one says whether the session is gone.
     if (sole !== undefined && sole.gone === undefined && (sole.misses ?? 0) > 0 && now() - (sole.looked ?? 0) < LOOK_MS) return "hold";
     if (whole !== undefined && sole?.gone !== undefined) {
-      sole.waiting = [...(sole.waiting ?? []), { id, at: now() }].slice(-WAITING_KEEP);
+      sole.waiting = [...(sole.waiting ?? []), { id, at: now(), ...placed(message) }].slice(-WAITING_KEEP);
       whole.expires = Math.max(whole.expires, now() + SOLE_MS);
       state.handled.push(id);
       deps.log(id + " waits: " + whole.owner + " is gone");
@@ -753,7 +757,7 @@ export async function wakeFor(deps: PollDeps, report: Pick<PollReport, "delivere
     const whole = handedTo(state, watch.chat, now());
     if (whole?.sole !== undefined) {
       whole.expires = Math.max(whole.expires, now() + SOLE_MS);
-      if (!retry && whole.owner === watch.owner) whole.sole.sent = [...(whole.sole.sent ?? []).filter((x) => now() - x.at < SENT_MS), { id, at: now() }].slice(-WAITING_KEEP);
+      if (!retry && whole.owner === watch.owner) whole.sole.sent = [...(whole.sole.sent ?? []).filter((x) => now() - x.at < SENT_MS), { id, at: now(), ...placed(message) }].slice(-WAITING_KEEP);
     }
     if (watch.p2p === true && !retry) {
       const key = watch.owner + "@" + watch.chat, { [key]: old, ...others } = state.talks ?? {};
@@ -1042,6 +1046,9 @@ export async function pollOnce(deps: PollDeps): Promise<PollReport> {
       // The user dealt with it themselves.
       const wrote = Math.max(-1, ...listed.filter((m) => own(m, as) && m.deleted !== true).map((m) => num(m.message_position) ?? -1)), lost = state.orphans?.[chat];
       if (lost !== undefined) lost.items = lost.items.filter((x) => x.position > wrote);
+      // Of a chat handed over whole they are kept, so that its session hears of them, but as answered.
+      const whole = as === "user" ? handedTo(state, chat, now())?.sole : undefined;
+      for (const x of [...(whole?.sent ?? []), ...(whole?.waiting ?? [])]) if (x.position !== undefined && x.position < wrote) x.done = true;
       if (messages.some((m) => (num(m.message_position) ?? -Infinity) > cursor)) hear(state, key);
       if (complete) state.polled[key] = Math.max(state.polled[key] ?? 0, partial ? lastRead : listedAt);
     });

@@ -47,14 +47,14 @@ export async function passOn(env: NodeJS.ProcessEnv, me: string | undefined, liv
     const mark = (change: (sole: Sole) => void) => updateState(env, (state) => { const x = handedTo(state, chat, now); if (x?.sole?.at === s.at && x.owner === w.owner) change(x.sole); });
     const name = s.name ?? chat;
     if (s.gone === undefined) {
-      const ids = new Set(s.waiting.map((x) => x.id)), back = T.back(name, chat, [...ids], s.waiting.some((x) => x.to !== undefined));
+      const ids = new Set(s.waiting.map((x) => x.id)), open = s.waiting.filter((x) => x.done !== true), back = T.back(name, chat, open.map((x) => x.id), open.some((x) => x.to !== undefined), s.waiting.filter((x) => x.done === true).map((x) => x.id));
       const code = await deliver(w.owner, below(back, voiceLine(env, inChinese(T.data))));
       if (code !== null && code !== 1) mark((x) => { x.waiting = x.waiting?.filter((m) => !ids.has(m.id)); });
       continue;
     }
     const since = me === undefined ? undefined : answersDirect(readState(env), chat, me, now);
     if (since !== undefined && s.taken !== undefined) mark((x) => { for (const m of x.waiting ?? []) if (m.at >= since) m.to ??= "oncall"; });
-    const left = (handedTo(readState(env), chat, now)?.sole?.waiting ?? []).filter((m) => m.to === undefined);
+    const left = (handedTo(readState(env), chat, now)?.sole?.waiting ?? []).filter((m) => m.to === undefined && m.done !== true);
     if (left.length === 0 || (since !== undefined && s.taken === undefined && now - s.gone < ONCALL_MS)) continue;
     const from = s.from === undefined || s.from === w.owner ? undefined : live?.get(s.from.toLowerCase());
     if (from === undefined) continue; // `lark status` shows it

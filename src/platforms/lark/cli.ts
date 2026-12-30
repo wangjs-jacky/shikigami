@@ -222,7 +222,7 @@ export function larkWake(lang: Locale): WakeCli {
     status: () => {
       const state = readState(), p = party(state), H = handoffMessages(lang), me = control(state)?.owner;
       const gone = handed(state).filter((w) => w.sole.gone !== undefined).map((w) => ({ chat: w.chat, name: w.sole.name ?? w.chat, owner: w.owner, since: w.sole.gone!, from: w.sole.from,
-        unseen: (w.sole.waiting ?? []).filter((x) => x.to === undefined).length, oncall: me !== undefined && w.sole.taken !== undefined && answersDirect(state, w.chat, me) !== undefined }));
+        unseen: (w.sole.waiting ?? []).filter((x) => x.to === undefined && x.done !== true).length, oncall: me !== undefined && w.sole.taken !== undefined && answersDirect(state, w.chat, me) !== undefined }));
       const late = lateUnseen(state, Date.now());
       return {
         owners: p.members.map((m) => m.owner),

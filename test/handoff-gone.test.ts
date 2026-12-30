@@ -3,7 +3,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { join } from "node:path";
 import { handed, lookAtHolders, moveHolder, passOn } from "../src/platforms/lark/absent-holder.ts";
 import type { LarkMessage, LarkRun } from "../src/platforms/lark/chat.ts";
-import { larkWake } from "../src/platforms/lark/cli.ts";
+import { larkWake, takeWatches } from "../src/platforms/lark/cli.ts";
 import { handoffMessages, moveChat, refused } from "../src/platforms/lark/handoff.ts";
 import { larkMessages } from "../src/platforms/lark/i18n.ts";
 import { OncallApi } from "../src/platforms/lark/oncall-api.ts";
@@ -264,6 +264,40 @@ test("closed with on-call on: it may be out, or the service died while sending: 
   expect(o.sent).toEqual([]);
   expect(o.alert()).toMatchObject({ why: "sent" });
   o.close();
+});
+
+test("answered by on-call, then taken over by another session with watch --from: said to be answered, and the open one apart", async () => {
+  const o = await standsIn(), next = "claude-dddd0004";
+  const first = o.say("and on the phone?");
+  await o.round(o.left);
+  await o.rounds();
+  expect(o.sent).toEqual(["Answer 1"]);
+  const open = o.say("and on the tablet?");
+  await o.round(o.left);
+  o.woken.length = 0;
+  takeWatches(o.env, TAKER, next);
+  await o.round(o.roster(GIVER, next));
+  expect(o.owners()).toEqual([next]);
+  const [answered, waiting] = o.woken[0]!.text.split("Nobody has written since these: ");
+  expect(answered).toContain("do not answer them again: " + first + ".");
+  expect(answered).not.toContain(open);
+  expect(waiting).toContain(open);
+  expect(waiting).not.toContain(first);
+  await o.round(o.roster(GIVER, next));
+  expect(o.woken).toHaveLength(1);
+  o.close();
+});
+
+test("the user answered on their phone while the session was closed: the one that handed it over is not told that nobody did", async () => {
+  const s = setup(), left = s.roster(GIVER), nobody = s.roster("claude-cccc0003");
+  await s.round(nobody); await s.round(nobody);
+  s.say("anybody?");
+  await s.round(nobody);
+  s.say("yes, here", ME);
+  await s.round(nobody);
+  await s.round(left); await s.round(left);
+  expect(s.woken).toEqual([]);
+  expect(larkWake("en").status!(s.env).lines.join("\n")).not.toContain("NOBODY HAS SEEN");
 });
 
 /** The user chose a Skill as their voice. */
