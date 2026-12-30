@@ -1,5 +1,5 @@
 #!/bin/sh
-# Draws the pictures of the app again, from its own views with made-up data. No window opens. Needs Go and cwebp.
+# Draws the pictures of the app again in four languages, from its own views with made-up data. No window opens. Needs Go and cwebp.
 set -e
 cd "$(dirname "$0")"
 out=$(mktemp -d)

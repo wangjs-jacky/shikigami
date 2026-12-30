@@ -83,6 +83,14 @@ addEventListener("resize", () => { stage(true); scrolled(); });
 
 $("#fox").addEventListener("click", () => paper?.burst());
 
+/* ---------- the menu of languages ---------- */
+
+{
+  const menu = $(".lang");
+  addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.open = false; });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.open) { menu.open = false; $("summary", menu).focus(); } });
+}
+
 /* ---------- copy ---------- */
 
 for (const b of $$("[data-copy]")) b.addEventListener("click", async () => {

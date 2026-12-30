@@ -1,18 +1,18 @@
 // Every word on the site. The keys are the {{…}} of page.html. Facts come from the README and docs: change them there first.
-const GH = "https://github.com/leeguooooo/shikigami";
-const doc = (name: string) => `${GH}/blob/main/docs/${name}`;
+export const GH = "https://github.com/leeguooooo/shikigami";
+export const doc = (name: string) => `${GH}/blob/main/docs/${name}`;
 
 export const zh = {
-  lang: "zh-CN", other: "en/", otherLang: "en", otherName: "English", root: "./", path: "",
+  lang: "zh-CN", name: "中文", root: "./", path: "",
   title: "式神 Shikigami：你的 AI 秘书，用你自己的账号回消息、办事",
-  description: "式神是跑在你自己电脑上的 AI 秘书。它用你自己的飞书和微信账号回消息，接着办手上的事，要你定的才来问你。背后是 Claude Code 或 Codex 会话，随时能接手。MIT 开源。",
+  description: "式神是跑在你自己电脑上的 AI 秘书。它用你自己的账号回飞书、微信和别的聊天，接着办手上的事，要你定的才来问你。背后是 Claude Code 或 Codex 会话，随时能接手。MIT 开源。",
   brand: "式神", docs: "文档", docsUrl: `${GH}/blob/main/README.zh-CN.md`, skip: "跳到正文",
   you: "你在", on: "式神在值",
-  h1: "随时有事<br>帮你顶一下", lead: "式神是你的 AI 秘书。它用你自己的飞书和微信账号回消息，接着办手上的事，要你定的才来问你。",
+  h1: "随时有事<br>帮你顶一下", lead: "式神是你的 AI 秘书。它用你自己的账号回飞书和微信，接着办手上的事，要你定的才来问你。Slack、钉钉、Telegram 和 WhatsApp 也能连，还在试用。",
   whileH: "你去开会的这一小时", whileNote: "示意",
   whiles: [["小林问登录怎么报 500", "问清了，是连错环境", "回了"], ["阿青说过期时间改成 30 分钟", "代码跟着改完，测试过了", "办了"], ["新版要发到生产", "影响和撤回办法写好了", "等你点头"]],
   copy: "复制", copied: "已复制", installCta: "怎么装", foxLabel: "把纸狐狸重新折一遍",
-  preview: "开发预览，MIT 开源。代答需要一台不休眠的 Mac，Windows 是试用版。",
+  preview: "开发预览，MIT 开源。代答需要一台不休眠的电脑，Mac 上最全，Linux 和 Windows 是试用版。",
 
   askH2: "要你定的事<br>点一下就过", askP: "离了你办不下去的事，从屏幕顶上展开，不用切窗口。小事点一下，大事看完全文再点一次。",
   askSmall: "上面是网页演示，点了试试。iPhone 上也能点，离开 App 后，灵动岛留着件数，长按能看到是谁在等。iPhone 版还在 TestFlight 内测，没有上架。",
@@ -42,7 +42,7 @@ export const zh = {
   leaveAlt: "休假这几天：顾北辰替你定了三件事，还没动手的那件旁边有「改成不同意」",
   leaveSmall: "发生产、花钱、删数据和别的撤不回的事，你指定的人也不能替你定，等你回来。其余的请示每天 10 点一起发给你。",
 
-  coverH: "一句话交出去<br>一句话拿回来", coverP: "在飞书里发给自己就行。点下面几句试试，天色会跟着变。",
+  coverH: "一句话交出去<br>一句话拿回来", coverP: "用飞书的，发给自己就行。用别的软件，在 App 里点选。点下面几句试试，天色会跟着变。",
   selfChat: "发给自己", demo: "网页演示，不会发出真消息",
   say1: "式神 接管小林", say2: "式神 接管群 登录联调", say3: "式神 状态", say4: "式神 我回来了",
   js: {
@@ -70,46 +70,61 @@ export const zh = {
   dawnH: "天亮了<br>还给你", dawnP: "发一句「式神 我回来了」，代答全部停下，你会收到一份交接小结。",
 
   getH: "装到你的电脑上", getP: "一个程序，不带模型。写回复和写代码都交给你已经装好的 AI 工具。以后的新版本它自己装。",
-  brew: "用 Homebrew", brewNote: "Mac 上装好命令行和 App，打开式神点「开始」就行。Linux 运行 brew install leeguooooo/tap/shikigami。",
+  brew: "用 Homebrew", brewNote: "Mac 上装好命令行和 App，打开式神点「开始」就行。Linux 运行 brew install leeguooooo/tap/shikigami，再运行 shikigami oncall install。",
   unix: "macOS / Linux，没有 Homebrew 时", win: "Windows x64，在 PowerShell 里运行",
   first: "第一次先试一个聊天",
   steps: [
-    "在 Mac 上装好会打开 App。点「开始」，跟着选聊天软件、AI 和要代答的聊天。",
+    "在 Mac 上打开式神，点「开始」。推荐的软件可以一起装，再选聊天软件、AI 和要代答的聊天。",
     `一开始只写草稿，不发出去。看几条觉得行，再关掉「试写」。不用 App 的，按<a href="${doc("oncall.zh-CN.md")}">值班说明</a>装。`,
-    "给自己发「式神」，选一个测试聊天。请对方发个问题，等它答完，你回一句，它就让开了。",
+    "先选一个测试聊天。请对方发个问题，等它答完，你回一句，它就让开了。",
+  ],
+
+  connectH: "用哪个<br>就连哪个", connectP: "飞书、微信、钉钉、Slack、Telegram、WhatsApp，连上一个就能开始，没有飞书也行。代答、请示和日报都能用。",
+  connect: [
+    ["照着窗口点", "在「设置」的「聊天软件」里连。微信打开登录就好，WhatsApp 用手机扫码，Telegram 和 Slack 一步步带你走完。"],
+    ["先看草稿", "刚连上只写草稿，不发出去。看几条觉得行，再点「正式代答」。"],
+    ["掉线看得见", "哪个软件掉线了，点开菜单栏图标就写着，旁边的按钮带你重新登录。"],
+  ],
+
+  appTabs: ["总览", "聊天软件", "工具"],
+  appAlts: ["Mac App 的总览页：正在接管 6 个对话，几件事等你决定", "设置页：聊天软件一栏列着飞书、微信、钉钉、Slack、Telegram 和 WhatsApp，没连的旁边有「连接」", "工具页：上网办事、操作手机、查邮件、记住你说过的事，每个写着装没装"],
+  more: [
+    ["推荐的一起装", "第一次打开时，式神会列出还缺的软件，比如写回复用的 AI。勾上就装，都从各自官方的地方下载。"],
+    ["给它添工具", "查邮件、上网办事、操作手机，想要哪个就在「工具」里装哪个。"],
+    ["两下换语言", "中文、英语、日语、西班牙语，在侧栏最下面点两下就换。"],
   ],
 
   appH: "开关放在菜单栏里", appP: "谁在代答、哪些事等你点头，打开窗口就能看到。需要 macOS 13，装好以后自己更新。不装 App 也能代答。",
-  appAlt: "Mac App 的总览页：正在接管 6 个对话，4 件事等你决定。图里是编造的数据", appNote: "图里是编造的数据", appShot: "app.zh.webp",
 
   whereH: "能在哪儿用", whereHead: ["平台", "它能做什么", "在真实账号上试过吗"],
   where: [
-    ["飞书", "代答私聊和群，接任务，有人回复时叫醒会话。日报、人脉主要靠它", "试过"],
-    ["微信", "代答你挑的聊天，有人回复时叫醒会话。要一台 Mac。用的是个人微信，账号有被限制的风险", "发送和整群唤醒试过。不装飞书、只用微信，还没人在真机上用过"],
-    ["钉钉", "试用版。代答私聊，一开始只写草稿，你点了才正式发。也接待办任务", "代答没试过。发送和收回复有用户试过"],
+    ["飞书", "代答私聊和群，接任务，有人回复时叫醒会话。谁负责什么，也从这里的聊天自动整理", "试过"],
+    ["微信", "代答你挑的聊天，有人回复时叫醒会话。要一台 Mac，第一次要申请激活码，人工审核，1 到 24 小时。用的是个人微信，账号有被限制的风险", "发送和整群唤醒试过。不装飞书、只用微信，还没人在真机上用过"],
+    ["钉钉", "试用版。代答私聊和你选的群，一开始只写草稿，你点了才正式发。也接待办任务", "代答没试过。发送和收回复有用户试过"],
     ["抖音", "在 Mac App 里看新评论、拟回复，你点了才发", "读评论试过，发送没试过"],
     ["邮件", "收到回信时叫醒会话。在 Mac App 里让 AI 过一遍收件箱", "只试过读取"],
     ["X", "有人公开回复时叫醒会话，也能收私信", "只试过读公开消息"],
-    ["Slack", "试用版。在 Mac App 里就能连。代答私聊，一开始只写草稿，你点了才正式发。有人回复时叫醒会话", "没试过，等你来验证"],
-    ["Telegram", "试用版。在 Mac App 里扫码就能连。代答私聊和你选的群，一开始只写草稿，你点了才正式发。有人回复时叫醒会话。Telegram 的条款限制 AI 使用它的数据，账号有被限制的风险", "没试过，等你来验证"],
+    ["Slack", "试用版。在 Mac App 里就能连。代答私聊和频道里 @ 你的消息，一开始只写草稿，你点了才正式发。有人回复时叫醒会话", "没试过，等你来验证"],
+    ["Telegram", "试用版。在 Mac App 里扫码就能连。代答私聊，还有你选的群里提到你或回复你的，一开始只写草稿，你点了才正式发。有人回复时叫醒会话。Telegram 的条款限制 AI 使用它的数据，账号有被限制的风险", "没试过，等你来验证"],
     ["WhatsApp", "试用版。在 Mac App 里扫码就能连，要 macOS 15。代答私聊和你选的群，一开始只写草稿，你点了才正式发。有人回复时叫醒会话。WhatsApp 不允许非官方客户端，账号有可能被限制", "没试过，等你来验证"],
   ],
   whereMore: `<a href="${doc("platforms.zh-CN.md")}">每个平台怎么接</a>`,
   deviceHead: ["电脑和手机", "能用到什么", "现在的状态"],
   device: [
     ["Mac", "全部功能。Mac App 要 macOS 13", "平时就在用"],
-    ["Windows x64", "试用版，只代答飞书。没有 App 和微信，有人回复时还不能叫醒会话", "只用假飞书测过，没在真人的电脑上跑过"],
-    ["Linux", "命令行程序。值班代答不支持", "每次改动都跑自动测试"],
+    ["Linux", "试用版，没有 App，用命令操作。能接飞书、Slack、Telegram 和钉钉，微信不行", "自动测试跑过安装、崩溃重启和更新，没在真人的电脑上连续跑过"],
+    ["Windows x64", "试用版。能接飞书、Slack、Telegram 和钉钉，微信和 WhatsApp 不行。App 只能看，不能改。有人回复时还不能叫醒会话", "只用假飞书测过，没在真人的电脑上跑过"],
     ["iPhone", "开关代答、答复请示、看日报。要和 Mac 配对", "TestFlight 内测，没有上架"],
   ],
 
   askH: "常见问题",
   faq: [
-    ["式神是什么？", "式神（Shikigami）是你的 AI 秘书，一个跑在你自己电脑上的开源程序。它用你自己的飞书或微信账号回消息。要查问题、改代码时，由 Claude Code 或 Codex 会话去做，要你定的事会先问你。你在聊天里一说话，它就让开五分钟，想一直自己聊就点「暂停」。"],
+    ["式神是什么？", "式神（Shikigami）是你的 AI 秘书，一个跑在你自己电脑上的开源程序。它用你自己的飞书、微信等账号回消息。要查问题、改代码时，由 Claude Code 或 Codex 会话去做，要你定的事会先问你。你在聊天里一说话，它就让开五分钟，想一直自己聊就点「暂停」。"],
     ["和飞书机器人有什么不同？", "它用你已登录的账号回，不用拉机器人进群。连接时会建一个只归你用的飞书应用，在浏览器里点两次同意就行。同事还是在原来的聊天里找你。"],
-    ["没有飞书能用吗？", "能。只用微信也可以代答、答复请示、暂停和恢复，以后再接飞书，原来的设置都在。日报和「谁负责什么」还是要有飞书。这种用法刚做好，还没人在没装飞书的真机上用过。"],
-    ["钉钉、Slack、Telegram、WhatsApp 和 Windows 能用吗？", "都有试用版。钉钉和 Slack 只代答私聊，Telegram 和 WhatsApp 还能代答你选的群，这几个都没用真实账号跑过。Windows 上只代答飞书，还没有 App。"],
+    ["没有飞书能用吗？", "能。微信、钉钉、Slack、Telegram、WhatsApp 连上任意一个就行，代答、答复请示、日报、暂停和恢复都能用。以后再接飞书，原来的设置都在。「谁负责什么」只会从飞书聊天里自动整理，没有飞书时跟会话说一句，它也记得住。这种用法刚做好，还没人在没装飞书的真机上用过。"],
+    ["钉钉、Slack、Telegram、WhatsApp 试过吗？", "代答都没用真实账号跑过，所以标着试用。连上后先只写草稿，不会发出去。你要是试了，欢迎到 GitHub 说一声结果，别写人名和聊天内容。"],
     ["有手机版吗？", "有 iPhone 版，能开关代答、答复请示、看日报，还在 TestFlight 内测，没有上架。手机连的是你的 Mac，Mac 要开着。"],
+    ["会收集使用数据吗？", "只有一份匿名统计，用来知道有多少台电脑在用。每台每天最多报一次：版本、系统和芯片、界面语言、连了哪几种聊天软件、值班开没开、哪一周装的、是不是本周和本月第一次。没有编号、账号、名字和聊天内容。国家由服务器从网络地址认出来，地址不存。报之前会先给你看说明，随时能在设置里关掉，也可以用 DO_NOT_TRACK=1 彻底禁止。详细的写在<a href=\"https://shikigami.leeguoo.com/privacy/\">隐私政策</a>里。"],
     ["它会不会乱说话？", "先由你选代答哪些聊天。不需要回的它可以不回，处理不了、或者无法确认送达时会暂停，等你来看。不放心就先开「试写」，只写草稿不发送。"],
     ["对方知道是 AI 回的吗？", "由你定。平时默认不标，休假期间会标明是 AI 代答，也可以让每条前面带上「[AI 代发]」。对方认真问是不是 AI 时，它不否认，留给你自己答。"],
     ["它怎么认识我的同事？", "打开学习以后，它从你的飞书聊天里认人，记下谁负责什么、怎么称呼。微信只读你点名的人。学到的只存在这台 Mac 上，随时能改，也能全部忘掉。"],
@@ -117,9 +132,9 @@ export const zh = {
     ["开很多会话会不会占内存？", "可以打开「收起只在等消息的会话」。Rex 里的 Claude 会话闲满一小时就先关掉，来消息再打开，接着原来的对话。这个功能刚做好，还没人连着用过一整天。"],
     ["聊天内容会发到哪里？", "式神跑在你的电脑上，没有自己的模型。写回复、写日报、学习时，内容会交给你装的 AI 工具，再由它发给它的模型服务商。"],
     ["要花钱吗？", "式神免费，MIT 开源。它用的 Claude Code、Codex 等工具要你自己有账号，费用按那边的规则算。"],
-    ["需要什么电脑？", "代答需要一台不休眠、一直联网的 Mac。Windows 是试用版。Linux 上只有命令行程序，不能代答。"],
+    ["需要什么电脑？", "一台不休眠、一直联网的电脑。Mac 上功能最全，微信也只能在 Mac 上用。Linux 和 Windows 是试用版，主要用命令操作。"],
     ["要自己升级吗？", "不用。式神和 Mac App 大约每小时查一次新版本，挑没在写稿、没在发消息的时候装上，接管的聊天不变。不想要可以关掉。"],
-    ["用微信代答会被封号吗？", "有被限制的风险。微信没有开放这种用法，先从一个你能随时看着的聊天开始。"],
+    ["账号会被封吗？", "微信、WhatsApp 和 Telegram 都有可能限制账号。微信没有开放这种用法，WhatsApp 不允许非官方客户端，Telegram 的条款限制 AI 使用它的数据。先从一个你能随时看着的聊天开始。"],
   ],
 
   foot: [["GitHub", GH], ["值班说明", doc("oncall.zh-CN.md")], ["配置", doc("configuration.zh-CN.md")], ["版本", `${GH}/releases`], ["隐私政策", "https://shikigami.leeguoo.com/privacy/"], ["参与开发", `${GH}/blob/main/CONTRIBUTING.zh-CN.md`]],
@@ -127,16 +142,16 @@ export const zh = {
 };
 
 export const en: typeof zh = {
-  lang: "en", other: "../", otherLang: "zh-CN", otherName: "中文", root: "../", path: "en/",
+  lang: "en", name: "English", root: "../", path: "en/",
   title: "Shikigami: an AI secretary that answers and works as you",
-  description: "Shikigami is an open source AI secretary on your own computer. It answers Lark (Feishu) and WeChat from your own accounts, carries on with your work in Claude Code or Codex, and asks only when you have to decide.",
+  description: "Shikigami is an open source AI secretary on your own computer. It answers Lark (Feishu), WeChat and other chats from your own accounts, carries on with your work in Claude Code or Codex, and asks only when you have to decide.",
   brand: "Shikigami", docs: "Docs", docsUrl: `${GH}#readme`, skip: "Skip to content",
   you: "You are here", on: "Shikigami is on call",
-  h1: "Step away<br>It covers for you", lead: "Shikigami is your AI secretary. It answers Lark and WeChat from your own accounts, carries on with your work, and asks only when you have to decide.",
+  h1: "Step away<br>It covers for you", lead: "Shikigami is your AI secretary. It answers Lark and WeChat from your own accounts, carries on with your work, and asks only when you have to decide. Slack, DingTalk, Telegram and WhatsApp connect too, as a trial.",
   whileH: "While you were in a meeting", whileNote: "Illustration",
   whiles: [["Alex: why does login return 500?", "Asked back. It was the wrong environment", "Answered"], ["Nora: the token now lasts 30 minutes", "Changed the code to match, tests pass", "Done"], ["The new version is ready for production", "Impact and way back are written down", "Needs you"]],
   copy: "Copy", copied: "Copied", installCta: "How to install", foxLabel: "Fold the paper fox again",
-  preview: "Developer preview, MIT licensed. Answering chats needs a Mac that stays awake; Windows is a trial.",
+  preview: "Developer preview, MIT licensed. Answering chats needs a computer that stays awake. A Mac does the most; Linux and Windows are trials.",
 
   askH2: "What needs you<br>takes one click", askP: "What cannot go on without you comes down from the top of the screen, whatever window you are in. Small things take one click. For big ones you read it all and say yes twice.",
   askSmall: "This is a demo on the page, try it. You can answer on the iPhone too. After you leave the app, the Dynamic Island keeps the number. Hold it to see who waits. The iPhone app is in TestFlight and not in the App Store yet.",
@@ -166,7 +181,7 @@ export const en: typeof zh = {
   leaveAlt: "While you were away: Marcus Hale decided three things for you, and the one that has not begun can still be changed to no",
   leaveSmall: "Nobody else can agree to production, spending, deletions or what cannot be undone. Other requests reach you once a day at 10:00.",
 
-  coverH: "One line hands over<br>One line takes back", coverP: "Send it to yourself in Lark. Try the lines below and watch the sky.",
+  coverH: "One line hands over<br>One line takes back", coverP: "In Lark, send it to yourself. For other chat apps, click in the Mac app. Try the lines below and watch the sky.",
   selfChat: "Message to yourself", demo: "A demo on this page. Nothing is sent",
   say1: "Shikigami cover Alex", say2: "Shikigami cover group Login QA", say3: "Shikigami status", say4: "Shikigami take back",
   js: {
@@ -194,46 +209,61 @@ export const en: typeof zh = {
   dawnH: "Morning<br>All yours again", dawnP: "Send “Shikigami take back”. Every reply stops and you get a handoff report.",
 
   getH: "Put it on your computer", getP: "One program, and it brings no model. Replies and code are written by the AI tools you already have. It installs new versions by itself.",
-  brew: "With Homebrew", brewNote: "On a Mac this brings the command and the app: open Shikigami and press Start. On Linux run brew install leeguooooo/tap/shikigami.",
+  brew: "With Homebrew", brewNote: "On a Mac this brings the command and the app: open Shikigami and press Start. On Linux run brew install leeguooooo/tap/shikigami, then shikigami oncall install.",
   unix: "macOS / Linux without Homebrew", win: "Windows x64, in PowerShell",
   first: "Try one chat first",
   steps: [
-    "On a Mac the app opens once it is installed. Press Start, then choose your chat app, your AI and the chats to answer.",
+    "On a Mac, open Shikigami and press Start. Take the recommended programs along if you like, then choose your chat app, your AI and the chats to answer.",
     `At first it writes drafts and sends none. When you like what you read, turn Trial off. Without the app, follow the <a href="${doc("oncall.md")}">on-call guide</a>.`,
-    "Send yourself “Shikigami” and pick a test chat. Have somebody ask a question, let it answer, then write one line and it steps aside.",
+    "Begin with one test chat. Have somebody ask a question, let it answer, then write one line and it steps aside.",
+  ],
+
+  connectH: "Connect the one<br>you use", connectP: "Lark, WeChat, DingTalk, Slack, Telegram or WhatsApp: one is enough to begin, and it need not be Lark. Answering, decisions and the daily report work with any of them.",
+  connect: [
+    ["The window leads you", "Connect under Settings, Chat apps. For WeChat, open it and sign in. For WhatsApp, scan a code. Telegram and Slack take you through it step by step."],
+    ["Drafts first", "A new connection only writes drafts and sends none. When you like what you read, let it answer for real."],
+    ["You see who dropped out", "If an app is signed out, the menu bar icon says which one, with a button that signs you in again."],
+  ],
+
+  appTabs: ["Overview", "Chat apps", "Tools"],
+  appAlts: ["Overview page of the Mac app: covering 6 chats, with a few things waiting for a decision", "Settings: the list of chat apps with Lark, WeChat, DingTalk, Slack, Telegram and WhatsApp, and Connect beside those that are not connected", "The Tools page: browsing, working a phone, mail and memory, each with whether it is installed"],
+  more: [
+    ["What goes with it", "At the first start Shikigami lists what is missing, such as an AI to write replies. Tick what you want. Each comes from its own makers."],
+    ["Give it tools", "Searching mail, using websites, working a phone: install the ones you want under Tools."],
+    ["Your language", "English, Chinese, Japanese or Spanish. Two clicks at the bottom of the sidebar."],
   ],
 
   appH: "The switches sit in your menu bar", appP: "Open the window to see who is covered and what waits for your word. It needs macOS 13 and updates itself. Chats are answered without the app too.",
-  appAlt: "Overview page of the Mac app: covering 6 chats, 4 things waiting for a decision. The data is made up", appNote: "The data shown is made up", appShot: "app.en.webp",
 
   whereH: "Where it works", whereHead: ["Platform", "What it does there", "Tried on a real account?"],
   where: [
-    ["Lark / Feishu", "Answers direct chats and groups, takes tasks, wakes a session on a reply. Daily reports and People rely on it most", "Yes"],
-    ["WeChat", "Answers the chats you pick, wakes a session on a reply. Needs a Mac. It uses your personal account, which WeChat may restrict", "Sending and chat-wide wakes. Nobody has used it without Lark on a real Mac yet"],
-    ["DingTalk", "Trial version. Answers direct chats, at first with drafts only until you let it send. Takes todos as tasks", "Answering no. A user has tried sending and receiving replies"],
+    ["Lark / Feishu", "Answers direct chats and groups, takes tasks, wakes a session on a reply. Who does what is learned from the chats here", "Yes"],
+    ["WeChat", "Answers the chats you pick, wakes a session on a reply. Needs a Mac, and at first an activation code that a person approves within 1 to 24 hours. It uses your personal account, which WeChat may restrict", "Sending and chat-wide wakes. Nobody has used it without Lark on a real Mac yet"],
+    ["DingTalk", "Trial version. Answers direct chats and the groups you pick, at first with drafts only until you let it send. Takes todos as tasks", "Answering no. A user has tried sending and receiving replies"],
     ["Douyin", "Shows new comments in the Mac app with a drafted reply. Sends when you tap", "Reading comments yes, sending no"],
     ["Mail", "Wakes a session when an answer arrives. In the Mac app, AI can go through your inbox", "Reading only"],
     ["X", "Wakes a session on a public reply, receives private messages", "Public reads only"],
-    ["Slack", "Trial version, connected in the Mac app. Answers direct chats, at first with drafts only until you let it send. Wakes a session on a reply", "Not yet. Yours could be the first"],
-    ["Telegram", "Trial version, connected in the Mac app with a code to scan. Answers direct chats and the groups you pick, at first with drafts only until you let it send. Wakes a session on a reply. Telegram's terms limit AI on its data, and it may restrict your account", "Not yet. Yours could be the first"],
+    ["Slack", "Trial version, connected in the Mac app. Answers direct chats and mentions of you in channels, at first with drafts only until you let it send. Wakes a session on a reply", "Not yet. Yours could be the first"],
+    ["Telegram", "Trial version, connected in the Mac app with a code to scan. Answers direct chats, and in groups you pick what mentions you or replies to you, at first with drafts only until you let it send. Wakes a session on a reply. Telegram's terms limit AI on its data, and it may restrict your account", "Not yet. Yours could be the first"],
     ["WhatsApp", "Trial version, connected in the Mac app with a code to scan, on macOS 15 or later. Answers direct chats and the groups you pick, at first with drafts only until you let it send. Wakes a session on a reply. WhatsApp does not allow unofficial programs and may restrict your account", "Not yet. Yours could be the first"],
   ],
   whereMore: `<a href="${doc("platforms.md")}">How to connect each platform</a>`,
   deviceHead: ["Computer or phone", "What you get", "Where it stands"],
   device: [
     ["Mac", "Everything. The Mac app needs macOS 13", "In daily use"],
-    ["Windows x64", "Trial version, answers Lark only. No app, no WeChat, and replies do not wake sessions yet", "Tested with a made-up Lark, not on anybody's own computer"],
-    ["Linux", "The command line program. It does not answer chats", "Automatic tests on every change"],
+    ["Linux", "Trial version without the app, run by commands. Lark, Slack, Telegram and DingTalk, but not WeChat", "Automatic tests of installing, restarting and updating, not for days on anybody's own computer"],
+    ["Windows x64", "Trial version. Lark, Slack, Telegram and DingTalk, but not WeChat or WhatsApp. The app only looks and changes nothing, and replies do not wake sessions yet", "Tested with a made-up Lark, not on anybody's own computer"],
     ["iPhone", "Turns answering on and off, takes your decisions, shows daily reports. Pairs with your Mac", "In TestFlight, not in the App Store"],
   ],
 
   askH: "Questions",
   faq: [
-    ["What is Shikigami?", "Shikigami is your AI secretary: an open source program that runs on your own computer. It answers Lark (Feishu) or WeChat from your own account. When something has to be looked up or fixed, a Claude Code or Codex session does it, and what you have to decide is put to you first. Write in a chat and it keeps quiet there for five minutes, or press Pause to keep the chat to yourself."],
+    ["What is Shikigami?", "Shikigami is your AI secretary: an open source program that runs on your own computer. It answers Lark (Feishu), WeChat and other chats from your own account. When something has to be looked up or fixed, a Claude Code or Codex session does it, and what you have to decide is put to you first. Write in a chat and it keeps quiet there for five minutes, or press Pause to keep the chat to yourself."],
     ["How is it different from a Lark bot?", "It answers from the account you are signed in to. There is no bot to add to a group. Connecting creates a Lark app that only you use: you agree twice in the browser. People write to you where they always did."],
-    ["Does it work without Lark?", "Yes. With WeChat alone it answers chats, takes your decisions, pauses and resumes, and you can add Lark later without losing anything. The daily report and who does what still need Lark. This is new, and nobody has used it on a real Mac without Lark yet."],
-    ["What about DingTalk, Slack, Telegram, WhatsApp and Windows?", "All have a trial version. DingTalk and Slack cover direct chats only, Telegram and WhatsApp also the groups you pick. None of the four has run with a real account yet. Windows covers Lark only, without the app."],
+    ["Does it work without Lark?", "Yes. WeChat, DingTalk, Slack, Telegram or WhatsApp alone is enough for answering, your decisions, the daily report, pausing and resuming, and you can add Lark later without losing anything. Who does what is learned by itself only from Lark chats; without Lark, tell a session and it remembers. This is new, and nobody has used it on a real Mac without Lark yet."],
+    ["Have DingTalk, Slack, Telegram and WhatsApp been tried?", "On-call has not run with a real account in any of the four yet, which is why they are marked as trials. After connecting it only writes drafts. If you try one, please tell us on GitHub how it went, without names or messages."],
     ["Is there a phone app?", "There is one for the iPhone. It turns answering on and off, takes your decisions and shows the daily report. It is in TestFlight and not in the App Store yet. The phone talks to your Mac, so the Mac has to be on."],
+    ["Does it collect usage data?", "Only an anonymous count, to know how many computers use it. Each reports at most once a day: version, system and chip, language, which kinds of chat apps are connected, whether on-call is on, the week it was installed, and whether this is the first time this week and this month. No ID, account, name or message is in it. The server tells the country from the network address and does not keep the address. You are shown this before anything is sent, can turn it off in Settings at any time, or rule it out with DO_NOT_TRACK=1. The <a href=\"https://shikigami.leeguoo.com/en/privacy/\">privacy policy</a> has the details."],
     ["Can it say something wrong?", "You choose which chats it covers. It may leave a message unanswered, and it pauses when it cannot handle one or cannot tell whether a reply arrived. To be careful, start with Trial: it writes drafts and sends nothing."],
     ["Do people know that an AI wrote it?", "That is up to you. By default there is no mark, except while you are on leave, and you can have “[sent by AI]” put in front of every message. When somebody seriously asks whether it is an AI, it does not deny it and leaves the answer to you."],
     ["How does it know my colleagues?", "Once you turn learning on, it reads your Lark chats for who does what and what you call them. In WeChat it reads only the people you name. What it learns stays on that Mac. You can correct it or have all of it forgotten."],
@@ -241,9 +271,9 @@ export const en: typeof zh = {
     ["Do many open sessions take a lot of memory?", "You can turn on “Put away sessions that only wait”. A Claude session in Rex that was idle for an hour is closed, and opens again with the same conversation when a message comes. This is new, and nobody has had it on for a whole day yet."],
     ["Where do my messages go?", "Shikigami runs on your computer and has no model of its own. To write a reply or a report, or to learn, it hands the text to the AI tool you installed, which sends it to its model provider."],
     ["What does it cost?", "Shikigami is free and MIT licensed. Claude Code, Codex and other tools it uses need your own account, at their prices."],
-    ["Which computer do I need?", "Answering chats needs a Mac that stays awake and online. Windows is a trial version. On Linux there is the command line program, which does not answer chats."],
+    ["Which computer do I need?", "One that stays awake and online. A Mac does the most, and WeChat works only there. Linux and Windows are trial versions, run mostly by commands."],
     ["Do I have to update it?", "No. Shikigami and the Mac app look for a new version about once an hour and install it while nothing is being written or sent. The chats it covers stay the same. You can turn this off."],
-    ["Can WeChat restrict my account?", "Yes, that can happen. WeChat does not offer this kind of use. Start with one chat you can keep an eye on."],
+    ["Can my account be restricted?", "WeChat, WhatsApp and Telegram may do that. WeChat does not offer this kind of use, WhatsApp does not allow unofficial programs, and Telegram's terms limit AI on its data. Start with one chat you can keep an eye on."],
   ],
 
   foot: [["GitHub", GH], ["On-call guide", doc("oncall.md")], ["Configuration", doc("configuration.md")], ["Releases", `${GH}/releases`], ["Privacy", "https://shikigami.leeguoo.com/en/privacy/"], ["Contributing", `${GH}/blob/main/CONTRIBUTING.md`]],
