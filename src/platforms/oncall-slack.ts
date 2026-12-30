@@ -19,6 +19,7 @@ import { setup } from "./lark/oncall-setup.ts";
 import { home } from "./lark/oncall.ts";
 import type { OwnChat } from "./own-chat.ts";
 import { AppTrouble, TalkApi, TalkDesk, talkOncall, type Listen } from "./oncall-side.ts";
+import { handedTo, readState } from "../wake.ts";
 import { SLACK_CHAT, SLACK_CHAT_RE, SLACK_TS_RE, SLACK_USER_RE, slackId, slackJson, splitSlackId, slackRunner, toSlackMessage, tsPosition } from "./slack/chat.ts";
 import { appTokenFile, slackAccount, userTokenFile, type SlackAccount } from "./slack/connect.ts";
 import { listenSlack, type SlackEars } from "./slack/events.ts";
@@ -483,7 +484,11 @@ export class SlackDesk extends TalkDesk<SlackApi> {
       try { await api.lookIn(t.chat, Math.max(t.since, last - 5_000)); this.set("looked", { ...(this.get<Record<string, number> | null>("looked") ?? {}), [t.chat]: now }); } catch (e) { trouble ??= e; }
     }
     if (api.heed.size === 0) { if (trouble) throw trouble; return out; }
+    const wake = readState(process.env, SLACK_CHAT);
     for (const x of [...api.heed.values()]) {
+      // A session has the chat. When it is closed or gives the chat back, on-call looks at the thread then.
+      const sole = handedTo(wake, x.chat)?.sole;
+      if (sole !== undefined && sole.gone === undefined) continue;
       const parent = p.targets[x.chat];
       let t: Target | undefined;
       if (!api.direct(x.chat)) { if (parent?.scope === "group" && x.at >= parent.since && (x.named || this.get("room:" + x.id))) t = { scope: "group", chat: x.id, in: x.chat, name: parent.name, since: x.at }; }

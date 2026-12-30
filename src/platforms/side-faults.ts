@@ -65,7 +65,7 @@ const unseenWhole: Record<Locale, (app: string, name: string, n: number, owner: 
 };
 const wholeId = (app: Side, chat: string) => "whole:" + app + ":" + chat;
 /** Since when on-call answers in this chat, as its desk says. */
-function coveredSince(side: Desk | undefined, chat: string, group: boolean): number | undefined {
+export function coveredSince(side: Desk | undefined, chat: string, group: boolean): number | undefined {
   const p = side?.plan() as ReturnType<Desk["plan"]> | undefined;
   if (!side || !p || side.trial() || !permitted(p, { chat, scope: group ? "group" : "person", name: "", since: 0 })) return undefined;
   return p.targets[chat]?.since ?? p.allSince;

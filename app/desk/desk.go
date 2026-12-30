@@ -103,6 +103,8 @@ type Chat struct {
 	// Match is the other name that a search found the chat by, and Query what
 	// was looked for, in lower case.
 	Match, Query string
+	// With is the session that has the whole chat, by its name.
+	With string
 	// Account is whose chat this is, where the user has two accounts in its app.
 	Account string
 }
@@ -478,6 +480,7 @@ const (
 	Hold     Verb = "hold"
 	TurnOff  Verb = "off"
 	Leave    Verb = "leave"
+	GiveBack Verb = "give-back" // a session no longer has the whole chat
 	ReviewOn Verb = "review"
 	Direct   Verb = "direct"
 	Reopen   Verb = "reopen"

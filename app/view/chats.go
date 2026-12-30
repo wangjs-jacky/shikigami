@@ -54,7 +54,23 @@ func (m *Model) under(c desk.Chat) string {
 		}
 		return kind + " · " + t.OnHoldWaiting(c.Waiting)
 	}
+	if c.With != "" {
+		return kind + " · " + t.With(c.With)
+	}
 	return kind
+}
+
+// stopIt is the last item of a chat's menu: nobody answers there any more, or
+// no longer the session that has it.
+func (m *Model) stopIt(menu *ui.Menu, c desk.Chat) {
+	switch t := m.T; {
+	case c.With != "":
+		menu.Item(t.GiveBack).OnClick(m.about(c, desk.GiveBack))
+	case c.Followed:
+		menu.Item(t.Leave).Danger().OnClick(m.about(c, desk.Leave))
+	case c.State != desk.Off:
+		menu.Item(t.TurnOff).OnClick(m.about(c, desk.TurnOff))
+	}
 }
 
 // typed waits until nothing more is typed: every search asks Lark and WeChat.
@@ -277,11 +293,7 @@ func (m *Model) chatMenu(menu *ui.Menu, c desk.Chat) {
 		menu.Item(t.Review).Checked(c.Review).OnClick(flip(c.Review, desk.ReviewOn, desk.Direct))
 	}
 	if onPhone { // what is left shows something on the Mac, or is set up there
-		if c.Followed {
-			menu.Item(t.Leave).Danger().OnClick(m.about(c, desk.Leave))
-		} else if c.State != desk.Off {
-			menu.Item(t.TurnOff).OnClick(m.about(c, desk.TurnOff))
-		}
+		m.stopIt(menu, c)
 		return
 	}
 	menu.Item(t.TrustIt).Checked(c.Trusted).OnClick(flip(c.Trusted, desk.Trust, desk.Distrust))
@@ -303,9 +315,5 @@ func (m *Model) chatMenu(menu *ui.Menu, c desk.Chat) {
 	}
 	menu.Item(t.OpenChat[c.App]).OnClick(m.about(c, desk.OpenChat))
 	menu.Separator()
-	if c.Followed {
-		menu.Item(t.Leave).Danger().OnClick(m.about(c, desk.Leave))
-	} else if c.State != desk.Off {
-		menu.Item(t.TurnOff).OnClick(m.about(c, desk.TurnOff))
-	}
+	m.stopIt(menu, c)
 }

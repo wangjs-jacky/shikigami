@@ -240,7 +240,7 @@ func (d *Service) needs(a desk.Action) (detail string, yes bool) {
 		return "", true
 	case desk.HandOver:
 		return find(d.s.Net.Web.Sessions, a.Person), true
-	case desk.CoverAll, desk.GoLive, desk.Leave, desk.Trust, desk.TrustAll, desk.Free, desk.Learn, desk.Forget, desk.AccountOn, desk.AccountRemove:
+	case desk.CoverAll, desk.GoLive, desk.Leave, desk.GiveBack, desk.Trust, desk.TrustAll, desk.Free, desk.Learn, desk.Forget, desk.AccountOn, desk.AccountRemove:
 		return "", true
 	case desk.Unwatch:
 		for _, x := range d.s.Mail.Items {
@@ -389,6 +389,12 @@ func (d *Service) apply(a desk.Action) error {
 		return state(desk.Held)
 	case desk.TurnOff:
 		return state(desk.Off)
+	case desk.GiveBack:
+		c := d.chat(a.ID)
+		if c == nil || c.With == "" {
+			return errGone
+		}
+		c.With, c.Followed, c.Session = "", false, desk.NoSession
 	case desk.Leave:
 		n := len(s.Chats)
 		s.Chats = slices.DeleteFunc(s.Chats, func(c desk.Chat) bool { return c.ID == a.ID })

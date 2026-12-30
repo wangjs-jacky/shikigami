@@ -65,9 +65,11 @@ export async function passOn(env: NodeJS.ProcessEnv, me: string | undefined, liv
       continue;
     }
     const since = covers(readState(env, P), chat);
-    if (since !== undefined && s.taken !== undefined) mark((x) => { for (const m of x.waiting ?? []) if (m.at >= since) m.to ??= "oncall"; });
-    const left = (handedTo(readState(env, P), chat, now)?.sole?.waiting ?? []).filter((m) => m.to === undefined && m.done !== true);
-    if (left.length === 0 || (since !== undefined && s.taken === undefined && now - s.gone < ONCALL_MS)) continue;
+    if (since !== undefined && s.taken !== undefined) mark((x) => { for (const m of x.waiting ?? []) if (m.at >= since && m.thread === undefined) m.to ??= "oncall"; });
+    // On-call answers a thread by itself, and is given the same time for each.
+    const gone = s.gone, soon = (m: { at: number; thread?: string }) => since !== undefined && (s.taken === undefined || m.thread !== undefined) && now - (m.thread !== undefined ? Math.max(gone, m.at) : gone) < ONCALL_MS;
+    const left = (handedTo(readState(env, P), chat, now)?.sole?.waiting ?? []).filter((m) => m.to === undefined && m.done !== true && !soon(m));
+    if (left.length === 0) continue;
     const from = s.from === undefined || s.from === w.owner ? undefined : live?.get(s.from.toLowerCase());
     if (from === undefined) {
       // `lark status` shows it. In the other apps the user is told.

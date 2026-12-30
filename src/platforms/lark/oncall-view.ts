@@ -19,6 +19,8 @@ type Route = {
   watch: boolean;
   /** The session that wrote there and waits, or that the chat was handed to. */
   by?: string;
+  /** It has the whole chat. */
+  whole?: true;
 };
 export function routes(
   wake: WakeState & {
@@ -66,6 +68,7 @@ export function routes(
     // The one it was handed to, else whoever wrote there last.
     const sole = handedTo(wake, w.chat, now), last = Math.max(...wake.watches.filter((x) => x.chat === w.chat && x.expires > now).map((x) => x.created));
     if (sole ? w.sole !== undefined : route.by === undefined || w.created === last) route.by = sole?.owner ?? w.owner;
+    if (sole !== undefined) { route.whole = true; route.name ||= sole.sole?.name ?? ""; }
     byChat.set(w.chat, route);
   }
   return [...byChat.values()];

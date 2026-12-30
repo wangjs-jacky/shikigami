@@ -69,7 +69,7 @@ export class FakeSlack {
       const last = (m: Row) => { const r = all.filter((x) => x.thread_ts === m.ts && x.ts !== m.ts); return r.length > 0 ? { ...m, thread_ts: m.ts, reply_count: r.length, latest_reply: r.at(-1)!.ts } : m; };
       return ok({ messages: top.slice(from, from + size).map(last), has_more: more, response_metadata: { next_cursor: more ? String(from + size) : "" } });
     }
-    if (method === "conversations.info") return ok({ channel: { id: a.channel, is_im: true, latest: this.rows[a.channel!]?.at(-1) } });
+    if (method === "conversations.info") return ok({ channel: { id: a.channel, is_im: a.channel!.startsWith("D"), latest: this.rows[a.channel!]?.at(-1) } });
     if (method === "conversations.replies") {
       const all = this.rows[a.channel!] ?? [], root = all.find((m) => m.ts === a.ts);
       if (!root) return no("thread_not_found");

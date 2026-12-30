@@ -35,7 +35,7 @@ const MAKE: Record<App, () => SideDesk> = {
   telegram: () => new TelegramDesk(new TelegramApi(no, no as never), dir("telegram")),
   whatsapp: () => new WhatsappDesk(new WhatsappApi(no, no as never), dir("whatsapp")),
 };
-const APPS = Object.keys(MAKE) as App[], GROUPS = APPS.filter((x) => x !== "slack");
+const APPS = Object.keys(MAKE) as App[], GROUPS = APPS.filter((x) => x !== "slack"); // take-slack.test.ts has its channels
 /** A direct chat, a group and how a message is numbered, as each app writes its ids. */
 const IDS: Record<App, [string, string, (chat: string, n: number) => string]> = {
   wechat: ["wxid_zhou1", "123456@chatroom", (_c, n) => String(1000000000 + n)], dingtalk: ["cidZhou0123456789==", "cidTeam0123456789==", (_c, n) => "msg000" + (1000 + n)],
@@ -319,12 +319,6 @@ for (const which of GROUPS) {
     expect(woken).toHaveLength(5);
   });
 }
-
-test("a Slack channel cannot be taken over yet, and that is said", async () => {
-  start("slack", true);
-  add(kim, "hello");
-  await expect(take(as(ONE), CHAT)).rejects.toThrow("Slack channel cannot be taken over yet");
-});
 
 test("the apps say who is meant", () => {
   expect(wechatToMe({ is_mentioned: true }, "")).toBe(true);

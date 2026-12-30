@@ -64,7 +64,7 @@ type verdict struct {
 // chats.
 var verbs = map[string]bool{
 	"pause": true, "resume": true, "all": true, "unall": true, "trial": true, "live": true,
-	"cover": true, "hold": true, "off": true, "leave": true, "review": true, "direct": true,
+	"cover": true, "hold": true, "off": true, "leave": true, "give-back": true, "review": true, "direct": true,
 	"agree": true, "refuse": true, "later": true, "reopen": true, "retry": true, "reply": true,
 	"dd-done": true, "dd-open": true,
 }

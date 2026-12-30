@@ -105,6 +105,8 @@ type Text struct {
 	OpenSession, Reopen                        string
 	OpenChat                                   map[desk.App]string
 	Resume, TurnOff, Leave, Cover              string
+	GiveBack                                   string
+	With                                       func(session string) string // which session has the whole chat
 	Review                                     string
 	TrustPerson                                string
 	More                                       string

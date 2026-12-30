@@ -25,10 +25,12 @@ export type Act =
   | { do: "all" | "unall" | "pause" | "resume" | "close" | "more" | "trial" | "live" }
   /** A pause is remembered and offered for resuming; off means not covered any more, also under "all". */
   | { do: "start" | "hold" | "off"; target: Target }
+  /** A chat that a session has as a whole, in another app than Lark: nobody writes there, and the session keeps it. */
+  | { do: "rest"; target: Target; on: boolean }
   /** A group that a session follows. */
   | { do: "mute" | "unmute"; chat: string; name: string }
   /** Stop following it for good. The user stays in the group and the session stays open. */
-  | { do: "leave"; chat: string; name: string; owner: string; direct?: boolean }
+  | { do: "leave"; chat: string; name: string; owner: string; direct?: boolean; whole?: true }
   /** The user's answer to a session's request. */
   | { do: "answer"; id: string; yes: boolean; /** Also for later: read-only work of this session, or ("wide") the direct chat it came from. */ always?: boolean | "wide" }
   /** Ask the user again in an hour, or in the morning. */
@@ -235,8 +237,26 @@ export async function perform(desk: Desk, act: Act, panel: Panel | undefined, no
     }
     case "leave":
       if (panel?.kind !== "ask" || panel.then !== act || fresh(panel, now) === undefined || !desk.leaveChat(act.chat, act.owner)) throw Error("Expired");
-      if (p.excluded.includes(act.chat)) desk.mute(act.chat, act.name, false);
+      // A pause goes on, unless there is nothing to pause without the session.
+      if (act.whole ? desk.get("rested:" + act.chat) === "alone" : p?.excluded.includes(act.chat)) { desk.mute(act.chat, act.name, false); desk.db.run("delete from local where k=?", ["hold:" + act.chat]); held(act.chat, false); }
+      if (act.whole) desk.set("rested:" + act.chat, null);
       return undefined;
+    case "rest": {
+      const { target: t } = act, key = "rested:" + t.chat;
+      if (act.on) {
+        if (p.excluded.includes(t.chat)) return undefined;
+        desk.set(key, p.targets[t.chat] !== undefined || (p.allSince > 0 && t.scope === "person") ? "covered" : "alone");
+        desk.hold(t, true);
+        desk.applySelection(p, "stop", t);
+        held(t.chat, true);
+      } else {
+        // On-call covers it again if it did before; it is not switched on by this.
+        if (desk.get(key) === "alone") { desk.hold(t, false); desk.mute(t.chat, t.name, false); } else desk.goOn(p, { ...t, since: now });
+        desk.set(key, null);
+        held(t.chat, false);
+      }
+      return undefined;
+    }
     case "mute": desk.mute(act.chat, act.name, true); return undefined;
     case "unmute": desk.mute(act.chat, act.name, false); return undefined;
     case "pause": {

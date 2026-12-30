@@ -78,6 +78,8 @@ export interface Message {
   thread_id?: string | null;
   /** In a group: it mentions the user or answers them, as far as the platform says so. */
   to_me?: boolean;
+  /** The thread it stands in, when the chat's own list of messages does not have it. */
+  apart?: string;
   /** Whom it mentions, where the platform gives their ids. */
   to_ids?: string[];
   /** Order of the message in its chat: larger is later. */
@@ -168,6 +170,9 @@ export interface ChatSource {
   listChat(as: Identity, chat: string, start: string): Promise<ChatResult<{ messages: Message[]; hasMore: boolean }>>;
   /** Replies in a thread, oldest first. */
   listThread(as: Identity, thread: string, chat: string): Promise<ChatResult<Message[]>>;
+  /** Where listChat leaves out what is written in threads: the threads among a chat's last messages that got something since
+   * then (ms), each whole, its first message first. What only stands in the thread has `apart`. */
+  threadsOf?(as: Identity, chat: string, since: number): Promise<ChatResult<Message[][]>>;
 }
 
 /** Output of one run of a platform's CLI. code null = it timed out. */

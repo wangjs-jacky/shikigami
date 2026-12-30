@@ -16,7 +16,8 @@ import type { Doing } from "../../sessions/history.ts";
 import { ocsHome } from "../../store.ts";
 import { meets, OUR_APP } from "../../signed-parent.ts";
 import { selfCommand } from "../../idle.ts";
-import { hangs, pollerPath, readState, removeWatch } from "../../wake.ts";
+import { handed } from "./absent-holder.ts";
+import { handedTo, hangs, pollerPath, readState, removeWatch } from "../../wake.ts";
 import { chatPlatform } from "../index.ts";
 import { home, receiverRunning, type Desk } from "./oncall.ts";
 import { CHAT_APPS, chatApp, detectLang, localeOf, type ChatApp } from "../../i18n.ts";
@@ -81,7 +82,7 @@ class Refused extends Error { constructor(public code: Code, message: string = c
 
 /** Opens something on this Mac and changes nothing about on-call. */
 const LOOKING = ["chat", "session", "open", "pin", "unpin"] as const;
-const ACTING = ["pause", "resume", "all", "unall", "trial", "live", "cover", "hold", "off", "leave", "review", "direct", "reopen", "agree", "agree-once", "refuse", "later", "reply",
+const ACTING = ["pause", "resume", "all", "unall", "trial", "live", "cover", "hold", "off", "leave", "give-back", "review", "direct", "reopen", "agree", "agree-once", "refuse", "later", "reply",
   "trust", "distrust", "trustall", "distrustall", "free", "unfree", "delegate", "nodelegate", "undelegate", "grave", "ungrave", "leave-end", "leave-mind", "leave-seen", "ho-make", "ho-to", "ho-edit", "ho-send", "de-pick", "de-say", "de-drop", "tag", "rule", "right", "wrong", "learn", "readnow", "stoplearn", "forget", "retry", "connect", "begin", "first", "close", "unwatch", "mailstart", "ml-round", "ml-stop", "ml-dismiss", "ml-work", "ml-open", "ml-shut", "ml-gmail", "ml-note", "dt-on", "dt-off", "dt-yes", "dt-no", "dt-undo", "dt-wrote", "dt-place", "dt-noted",
   "dy-list", "dy-connect", "dy-signin", "dy-check", "dy-cancel", "dy-look", "dy-on", "dy-off", "dy-remove", "dy-send", "dy-dismiss", "dy-visit", "dy-open", "dy-install", "wc-on", "wc-off", "wc-look", "wc-cover", "wc-uncover", "wc-take", "wc-again", "wc-done",
   "pp-set", "pp-link", "pp-part", "pp-unlink", "pp-move", "pp-undo", "pp-say", "pp-hand", "pp-learn", "pp-rewrite", "pp-settle", "pp-nick", "pp-mark", "pp-heir", "nt-open", "nt-yes", "nt-no", "nt-set", "nt-test", "ai-look", "ai-set", "vo-set", "vo-off", "pa-on", "pa-off", "tl-list", "tl-look", "tl-install", "tl-upgrade", "tl-remove", "tl-fix", "tl-try", "tl-end", "tl-calm", "bd-done", "dd-done", "dd-open"] as const;
@@ -801,7 +802,9 @@ export class AppSession {
     return p?.exceptions?.[chat] ?? p?.targets[chat] ?? d.rooms().find((r) => r.target.chat === chat)?.target
       ?? d.get<Paused | null>("paused")?.targets[chat] ?? [...this.found].flatMap(([k, f]) => (k.startsWith(d.ref + " ") ? f.items : [])).find((t) => t.chat === chat);
   }
-  private member(d: Desk, chat: string) { const x = d.status().coverage.separate.find((x) => (x.party || x.by !== undefined) && x.chat === chat); return x && { ...x, owner: x.owner ?? x.by }; }
+  private member(d: Desk, chat: string) { const x = d.status().coverage.separate.find((x) => (x.party || x.by !== undefined) && x.chat === chat); if (x) return { ...x, owner: x.owner ?? x.by };
+    // Its session is closed: the chat can still be given back.
+    const w = handedTo(d.wake(), chat); return w?.sole && { chat, name: w.sole.name ?? "", scope: w.sole.group ? "group" : "person", party: false, whole: true as const, owner: w.owner }; }
   private nameOf(d: Desk, chat: string): string { return this.target(d, chat)?.name || this.member(d, chat)?.name || this.names.get(chat) || chat; }
 
   /** What a wish means for the desks. */
@@ -878,7 +881,14 @@ export class AppSession {
     const name = this.nameOf(desk, chat);
     const one = (act: Act) => ({ parts: [{ desk, act }], name });
     if (member) {
-      const leave: Act = { do: "leave", chat, name, owner: member.owner ?? "", direct: member.scope === "person" };
+      const whole = member.whole === true && !member.party;
+      const leave: Act = { do: "leave", chat, name, owner: member.owner ?? "", direct: member.scope === "person", ...(whole ? { whole: true as const } : {}) };
+      if (w.do === "give-back") return one(leave);
+      // The session keeps the chat, and what the user set holds for it: nothing goes out until they go on.
+      if (whole && desk.app !== "lark" && desk.plan() && (w.do === "hold" || w.do === "cover")) {
+        const { sole } = handedTo(desk.wake(), chat) ?? {}, known = target ?? { chat, scope: member.scope === "group" ? "group" as const : "person" as const, name, ...(sole?.peer !== undefined ? { peer: sole.peer } : {}), since: this.deps.now() };
+        return one({ do: "rest", target: known, on: w.do === "hold" });
+      }
       // Nothing to pause: the session only waits for an answer there. It stops waiting.
       if (!member.party && (w.do === "hold" || w.do === "off")) return one(leave);
       switch (w.do) {
@@ -1061,22 +1071,24 @@ export class AppSession {
   private chats(d: Desk, tabs: Tabs) {
     const s = d.status(), v = s.coverage, p = d.plan(), rooms = new Map(d.rooms().map((r) => [r.target.chat, r])), held = new Set(pausedChats(d));
     const paused = d.get<Paused | null>("paused"), stopped = new Set(paused?.groups.map((g) => g.chat));
-    const out = new Map<string, object>(), marks = shownMarks()?.chats ?? {};
+    const out = new Map<string, object>(), marks = shownMarks()?.chats ?? {}, whole = new Map(handed(d.wake()).map((w) => [w.chat, w]));
     const put = (chat: string, name: string, scope: string, state: string, more: object = {}) => {
       if (out.has(chat)) return;
       const r = rooms.get(chat), why = state === "stuck" ? { reason: r?.why ?? (r?.status === "unread" ? "unread" : "run") } : {};
-      out.set(chat, { id: chat, name: this.names.get(chat) || name || chat, app: d.app, ...(d.label ? { account: d.label } : {}), scope: scope === "person" ? "person" : "group", state, ...why, ...(this.withPeople && scope === "person" ? { who: this.whoIn(d, chat) } : {}), trusted: d.trustOf(chat).on, ...(marks[chat] === undefined ? {} : { mark: marks[chat] ? "on" : "off" }), last: iso(r?.at), session: this.chatSession(d, chat), ...more });
+      out.set(chat, { id: chat, name: this.names.get(chat) || name || chat, app: d.app, ...(d.label ? { account: d.label } : {}), scope: scope === "person" ? "person" : "group", state, ...why, ...(this.withPeople && scope === "person" ? { who: this.whoIn(d, chat) } : {}), trusted: d.trustOf(chat).on, ...(marks[chat] === undefined ? {} : { mark: marks[chat] ? "on" : "off" }), last: iso(r?.at), session: this.chatSession(d, chat), ...more, ...(whole.has(chat) ? { with: this.sessionName(whole.get(chat)!.owner) } : {}) });
     };
     for (const x of v.separate) {
       // One that a session wrote in and waits for, or was handed, is just as taken: on-call stays out of it.
       if (!x.party && x.by === undefined) continue;
       const owner = x.owner ?? x.by ?? "", tab = tabs[owner], live = this.live.find((l) => l.keys.includes(owner.toLowerCase()));
       const closed = tab?.gone === true && live === undefined;
-      const state = x.priority === "manual" && !stopped.has(x.chat) ? (p.excluded.includes(x.chat) ? "held" : "yours") : closed ? "stuck" : "covered";
+      const state = x.whole && d.app !== "lark" && p?.excluded.includes(x.chat) ? "held" : x.priority === "manual" && !stopped.has(x.chat) ? (p.excluded.includes(x.chat) ? "held" : "yours") : closed ? "stuck" : "covered";
       put(x.chat, x.name, x.scope, state, { ...(state === "yours" ? { until: clockMinute(x.rest) } : {}), followed: true, review: s.review.includes(x.chat), session: live ? (live.busy ? "working" : "idle") : reopenable(tab) ? "closed" : "", ...(state === "stuck" ? { reason: "offline" } : {}) });
     }
     for (const x of [...v.people, ...v.groups]) put(x.chat, x.name, x.scope, rooms.get(x.chat)?.status === "unread" ? "stuck" : "covered");
     for (const x of v.review) put(x.chat, x.name, x.scope, "stuck");
+    // Its session is closed, and on-call does not answer there.
+    for (const w of whole.values()) if (w.sole.gone !== undefined && !p?.excluded.includes(w.chat)) put(w.chat, w.sole.name ?? "", w.sole.group ? "group" : "person", "stuck", { reason: "offline", session: reopenable(tabs[w.owner]) ? "closed" : "" });
     // "Pause everything" remembers them; they go on together.
     for (const t of Object.values(paused?.targets ?? {})) if (!p.excluded.includes(t.chat)) put(t.chat, t.name, t.scope, "covered");
     for (const x of v.manual) {

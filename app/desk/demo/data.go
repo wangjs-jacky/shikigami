@@ -69,7 +69,7 @@ func snapshot(scene Scene, now time.Time, lang string) desk.Snapshot {
 		{ID: "c3", Name: n["c3"], App: desk.Lark, Scope: desk.Group, State: desk.Covered, Followed: true, Session: desk.Idle, Last: ago(17)},
 		{ID: "c4", Name: n["c4"], App: desk.Lark, Scope: desk.Person, State: desk.Covered, Session: desk.Idle, Last: ago(41), Who: "p2"},
 		{ID: "c5", Name: n["c5"], App: desk.Lark, Scope: desk.Person, State: desk.Covered, Session: desk.Idle, Last: ago(66), Who: "p3"},
-		{ID: "c6", Name: n["c6"], App: desk.WeChat, Scope: desk.Person, State: desk.Covered, Last: ago(88), Who: "wechat:p6"},
+		{ID: "c6", Name: n["c6"], App: desk.WeChat, Scope: desk.Person, State: desk.Covered, Followed: true, Session: desk.Idle, With: n["s2"], Last: ago(88), Who: "wechat:p6"},
 		{ID: "c7", Name: n["c7"], App: desk.Lark, Scope: desk.Group, State: desk.Stuck, Reason: desk.ReasonUnread, Session: desk.Idle, Last: ago(35)},
 		{ID: "c8", Name: n["c8"], App: desk.Lark, Scope: desk.Group, State: desk.Stuck, Reason: desk.ReasonOffline, Followed: true, Session: desk.Closed, Last: ago(54)},
 		{ID: "c9", Name: n["c9"], App: desk.Lark, Scope: desk.Person, State: desk.Yours, Session: desk.Idle, Last: ago(2), Until: now.Add(3 * time.Minute), Who: "p4"},

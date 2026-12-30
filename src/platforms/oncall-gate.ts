@@ -9,6 +9,7 @@ import { whoAmI } from "../wake-cli.ts";
 import { takenBy } from "./take.ts";
 import { commitmentHits } from "./lark/commitment.ts";
 import { hold } from "./lark/oncall-ask.ts";
+import { pausedChats } from "./lark/oncall-controls.ts";
 import { atClock, untilText } from "./lark/away.ts";
 import { awayAll, reviewed } from "./lark/know.ts";
 import { Desk, home, receiverRunning } from "./lark/oncall.ts";
@@ -140,7 +141,7 @@ export async function gate(g: Gate, env: NodeJS.ProcessEnv = process.env, main: 
     if (chat === undefined) {
       if (first.length > 0 || (!g.now && (stopped || p.excluded.some(holds)))) return w.which;
     } else {
-      if (!g.now && (stopped || holds(chat))) return w.paused;
+      if (!g.now && (stopped || holds(chat) || (pausedChats(desk).includes(chat) && handedTo(readState(env, g.P), chat, at) !== undefined))) return w.paused;
       const texts = new Set(desk.get<string[] | null>("ours") ?? []), ids = new Set((desk.get<{ id: string }[] | null>("sent") ?? []).map((x) => x.id));
       const last = g.now ? undefined : await spoke(g.P, g.run, await g.me(), chat, (id, text) => ids.has(id) || texts.has(String(Bun.hash(text.replace(/\s+/g, "")))), env, at);
       if (last !== undefined) return w.rests(new Date(last + REST_MS).toTimeString().slice(0, 5));

@@ -38,6 +38,8 @@ export const isQuiet = (now: number, heard: number): boolean => now - heard >= Q
 export const canWait = (now: number, heard: number, read: number): boolean => isQuiet(now, heard) && now - read >= 0 && now - read < QUIET_POLL_MS;
 const MAX_ATTEMPTS = 5;
 const HANDLED_KEEP = 2000;
+/** Threads of a chat that a session has are looked through this often. */
+const THREADS_MS = 60_000;
 const REPLIES_KEEP = 200;
 /** Wake bodies over 4096 B are cut to 512 B (docs/wake-protocol.md): keep the whole note well under it. */
 const NOTE_CONTENT_BYTES = 2500;
@@ -93,8 +95,8 @@ export const defaultChatPlatform = () => chatPlatform("lark");
 export const reactionsSince = (since: number): NonNullable<Watch["reactions"]> => ({ since, seen: [] });
 
 /** A message for the session of a whole chat. `done`: something was written from the user's account after it, by whomever. */
-interface Came { id: string; at: number; position?: number; done?: true }
-const placed = (m: Message): { position?: number } => { const position = num(m.message_position); return position === null ? {} : { position }; };
+export interface Came { id: string; at: number; position?: number; done?: true; /** In a thread that the chat's own list does not have. */ thread?: string }
+export const placed = (m: Message): Pick<Came, "position" | "thread"> => { const position = num(m.message_position); return { ...(position === null ? {} : { position }), ...(m.apart !== undefined ? { thread: m.apart } : {}) }; };
 
 export interface Watch {
   /** The registered outgoing message. */
@@ -154,6 +156,8 @@ export interface Sole {
   misses?: number; looked?: number; seen?: number; gone?: number;
   /** On-call has begun to answer here. */
   taken?: number;
+  /** When the chat's threads were last looked through, in apps that list them apart. */
+  threads?: number;
   /** What the session was woken for lately: closed right after, it may never have read it. */
   sent?: Came[];
   /** What came while it was gone, and who was told. */
@@ -522,6 +526,16 @@ export async function meantForMe(source: Pick<ChatSource, "lookup">, messages: r
     for (const m of r.value) if (own(m)) mine.add(String(m.message_id));
   }
   return new Set(messages.filter((m) => !own(m) && (named(m) || (typeof m.reply_to === "string" && mine.has(m.reply_to)))).map((m) => String(m.message_id)));
+}
+
+/** Of one whole thread, first message first: the replies that are for whoever has the chat. In a group, unless everything counts,
+ * those that mention the user or come after something the user's account wrote in the thread. */
+export function meantInThread(rows: readonly Message[], own: (m: Message) => boolean, self: readonly string[], everything: boolean): Message[] {
+  let mine = everything;
+  return rows.filter((m) => {
+    if (own(m)) { mine = true; return false; }
+    return m.apart !== undefined && m.deleted !== true && m.msg_type !== "system" && (mine || m.to_ids?.some((x) => self.includes(x)) === true);
+  });
 }
 
 /** When a message was sent: its `time`, else its local create_time. */
@@ -1077,7 +1091,7 @@ export async function pollOnce(deps: PollDeps): Promise<PollReport> {
       if (lost !== undefined) lost.items = lost.items.filter((x) => x.position > wrote);
       // Of a chat handed over whole they are kept, so that its session hears of them, but as answered.
       const whole = as === "user" ? handedTo(state, chat, now())?.sole : undefined;
-      for (const x of [...(whole?.sent ?? []), ...(whole?.waiting ?? [])]) if (x.position !== undefined && x.position < wrote) x.done = true;
+      for (const x of [...(whole?.sent ?? []), ...(whole?.waiting ?? [])]) if (x.thread === undefined && x.position !== undefined && x.position < wrote) x.done = true;
       if (messages.some((m) => (num(m.message_position) ?? -Infinity) > cursor)) hear(state, key);
       if (complete) state.polled[key] = Math.max(state.polled[key] ?? 0, partial ? lastRead : listedAt);
     });
@@ -1086,7 +1100,8 @@ export async function pollOnce(deps: PollDeps): Promise<PollReport> {
 
   // 3. Threads: replies in a thread never show up in the main stream.
   const threads = new Map<string, Watch[]>();
-  for (const w of readState(env, platform).watches) for (const t of new Set([w.thread, w.aside ?? null])) if (t !== null) threads.set(t, [...(threads.get(t) ?? []), w]);
+  // A whole chat has its threads looked through below; its watch may hang on a message that is nothing to its session.
+  for (const w of readState(env, platform).watches) if (w.sole === undefined || source.threadsOf === undefined) for (const t of new Set([w.thread, w.aside ?? null])) if (t !== null) threads.set(t, [...(threads.get(t) ?? []), w]);
   await each(threads, async ([thread, watches]) => {
     if (watches.every((w) => rests.has(w.as + ":" + w.chat))) return;
     const root = watches.reduce((a, b) => (a.created <= b.created ? a : b));
@@ -1111,6 +1126,30 @@ export async function pollOnce(deps: PollDeps): Promise<PollReport> {
     if (messages.some((m) => (num(m.thread_message_position) ?? -1) > cursor)) updateState(env, platform, (state) => {
       if (reached !== cursor) state.threads[thread] = Math.max(state.threads[thread] ?? -1, reached);
       hear(state, root.as + ":" + root.chat);
+    });
+  });
+
+  // 3b. A chat that a session has, in an app that lists threads apart: what is new in any of them.
+  if (source.threadsOf !== undefined) await each(readState(env, platform).watches.filter((w) => w.sole !== undefined && w.as === "user" && w.expires > now() && now() - (w.sole.threads ?? 0) >= THREADS_MS), async (w) => {
+    const s = w.sole!, started = now(), from = Math.max(s.at, (s.threads ?? s.at) - 60_000), parsed = await source.threadsOf!("user", w.chat, from);
+    if (!parsed.ok) { await authFailure(parsed.error); return; }
+    let complete = true;
+    for (const rows of parsed.value) {
+      learn(rows);
+      for (const m of meantInThread(rows, (m) => own(m, "user"), [deps.selfIds.user].flat().filter((x) => x !== undefined), s.group !== true || s.all === true)) {
+        if ((messageTime(m) ?? now()) < from || skip(m, watchIds, "user")) continue;
+        if ((await deliverOne(m, [w], w, true, rows)) === "retry") { complete = false; break; }
+      }
+    }
+    updateState(env, platform, (state) => {
+      const x = handedTo(state, w.chat, now())?.sole;
+      if (x === undefined || x.at !== s.at) return;
+      if (complete) x.threads = started;
+      // An answer in the thread settles what stands before it there, and the message that the thread hangs on.
+      for (const rows of parsed.value) {
+        const root = String(rows[0]?.message_id), wrote = Math.max(-1, ...rows.filter((m) => m.apart !== undefined && own(m, "user") && m.deleted !== true).map((m) => num(m.message_position) ?? -1));
+        for (const c of [...(x.sent ?? []), ...(x.waiting ?? [])]) if ((c.thread ?? c.id) === root && c.position !== undefined && c.position < wrote) c.done = true;
+      }
     });
   });
 

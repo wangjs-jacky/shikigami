@@ -96,11 +96,14 @@ export function toSlackMessage(raw: Json, chat: string, threadOfSelf = false): M
   const threadTs = typeof raw.thread_ts === "string" && SLACK_TS_RE.test(raw.thread_ts) ? raw.thread_ts : null;
   const profile = isObject(raw.user_profile) ? raw.user_profile : {};
   const name = [profile.display_name, profile.real_name, raw.username].find((v) => typeof v === "string" && v !== "") as string | undefined;
-  const position = tsPosition(ts);
+  const position = tsPosition(ts), text = typeof raw.text === "string" ? raw.text : "";
+  // An @ to the whole channel or to a group of people is not one to the user.
+  const named = [...text.matchAll(/<@([UW][A-Z0-9]{6,20})(?:\|[^>]*)?>/g)].map((m) => m[1]!);
   return {
     message_id: slackId(chat, ts),
     chat_id: chat,
-    content: typeof raw.text === "string" ? raw.text : "",
+    content: text,
+    ...(named.length > 0 ? { to_ids: named } : {}),
     msg_type: WRITTEN.has(subtype) ? "text" : "system",
     deleted: subtype === "tombstone" || subtype === "message_deleted",
     sender: { id: typeof raw.user === "string" ? raw.user : typeof raw.bot_id === "string" ? raw.bot_id : undefined, name, sender_type: typeof raw.bot_id === "string" ? "bot" : "user" },
@@ -210,6 +213,22 @@ export function slackChatSource(run: CliRun): ChatSource {
       // The first message is the thread's root, not a reply.
       const messages = r.value.messages.filter((m) => m.ts !== parts.ts).map((m) => toSlackMessage(m, chat)).filter((m): m is Message => m !== null).sort(byPosition);
       return { ok: true, value: await withNames(run, messages) };
+    },
+    threadsOf: async (_as, chat, since) => {
+      const r = slackJson(await run(["conversations.history", "channel=" + chat, "limit=" + LIMIT]));
+      if (!r.ok) return r;
+      const late = (m: Json) => (typeof m.latest_reply === "string" && SLACK_TS_RE.test(m.latest_reply) ? tsPosition(m.latest_reply) / 1000 : 0);
+      const out: Message[][] = [];
+      for (const root of rawMessages(r.value).filter((m) => typeof m.ts === "string" && SLACK_TS_RE.test(m.ts) && late(m) >= since)) {
+        const ts = root.ts as string, got = await paged(run, "conversations.replies", ["channel=" + chat, "ts=" + ts]);
+        if (!got.ok) { if (got.error.subtype === "thread_not_found") continue; return got; }
+        const rows = got.value.messages;
+        // The first thousand are the oldest; the new ones are asked for by their time.
+        if (got.value.hasMore) { const rest = await paged(run, "conversations.replies", ["channel=" + chat, "ts=" + ts, "oldest=" + (since / 1000).toFixed(6)]); if (!rest.ok) return rest; rows.push(...rest.value.messages.filter((m) => !rows.some((x) => x.ts === m.ts))); }
+        const all = rows.map((m) => { const x = toSlackMessage(m, chat); return x !== null && m.ts !== ts && m.subtype !== "thread_broadcast" ? { ...x, apart: slackId(chat, ts) } : x; }).filter((m): m is Message => m !== null).sort(byPosition);
+        out.push(await withNames(run, all));
+      }
+      return { ok: true, value: out };
     },
   };
 }

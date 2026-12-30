@@ -1004,6 +1004,8 @@ export class Desk {
       );
     }
     // In a channel a session has the thread it waits in, not the others.
+    // One that a session has as a whole is on-call's while that session is closed.
+    if (t.in !== undefined ? t.scope === "group" : this.byThread(t)) { const sole = handedTo(wake, chat, now())?.sole; if (sole !== undefined) return sole.gone !== undefined; }
     if (t.in !== undefined ? t.scope === "group" : this.byThread(t)) return !wake.watches.some((w) => w.expires > now() && w.chat === chat && (w.chatWide || w.thread === t.chat));
     return !routes(wake).some((r) => r.chat === chat);
   }
@@ -1869,7 +1871,7 @@ export class Desk {
       if (old?.run) stopRun(old.run);
       this.set("room:" + w.chat, { target, since: target.since, ...(last ? { cursor: last.message_id } : {}), own: [], turns: 0, status: "discovered", at: now() });
       this.event(w.chat, "fallback", w.owner);
-      whole((state) => { const x = handedTo(state, w.chat); if (x?.sole === undefined || x.sole.gone !== s.gone) return; x.sole.taken = now(); for (const m of x.sole.waiting ?? []) if (missed.has(m.id)) m.to ??= "oncall"; });
+      whole((state) => { const x = handedTo(state, w.chat); if (x?.sole === undefined || x.sole.gone !== s.gone) return; x.sole.taken = now(); for (const m of x.sole.waiting ?? []) if (missed.has(m.id) && m.thread === undefined) m.to ??= "oncall"; });
       targets.set(w.chat, target);
     }
   }

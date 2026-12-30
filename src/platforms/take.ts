@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { APPS, type ChatApp, type Locale } from "../i18n.ts";
 import { selfCommand } from "../idle.ts";
 import { inChinese, voiceLine } from "../reply-style.ts";
-import { handedTo, holder, meantForMe, messageTime, platformDir, readState, updateState, type Delivered, type Tell, type WakeState } from "../wake.ts";
+import { handedTo, holder, meantForMe, meantInThread, messageTime, placed, platformDir, readState, updateState, type Delivered, type Tell, type WakeState } from "../wake.ts";
 import type { RoundContext } from "../wake-cli.ts";
 import { endWhole, handed, lookAtHolders, passOn, type Side } from "./lark/absent-holder.ts";
 import { moveBack, moveChat } from "./lark/handoff.ts";
@@ -36,7 +36,8 @@ const en = {
   held: (owner: string, a: TakeApp, chat: string, me: string) => "nothing changed: " + owner + " has this chat. Only if your user said in this session that you take it over from there: " + cmd(a) + " handoff " + quote(chat) + " --to " + me,
   refused: (owner: string, a: TakeApp, chat: string, me: string) => "Not sent: " + owner + " has this whole chat, and only that session writes there. Pass on what matters with: ocs dm " + owner + " \"…\". Only if your user said in this session that you take it over: " + cmd(a) + " handoff " + quote(chat) + " --to " + me,
   which: "Not sent: a session has a whole chat here, and it is not clear which chat this goes to. Give the chat by its id.",
-  channels: "a Slack channel cannot be taken over yet, only a direct chat. In a channel follow one message: shikigami slack watch <channel>/<ts>. Nothing changed",
+  scope: "your Slack app may not read channels yet. Your user can allow it: shikigami slack connect channels. Nothing changed",
+  inThreads: "In a channel answer in the thread: shikigami slack reply -- --reply-to <message id> --text '…'. Read a thread with: shikigami slack read <message id>. New replies in threads under the last 200 messages reach you within about a minute.",
   empty: (a: TakeApp) => "there is no message in that chat from the last seven days. Send the first one with " + cmd(a) + " send, then take it over. Nothing changed",
   noChat: (why: string) => "could not read the chat: " + why + ". Nothing changed",
   noName: (what: string, a: TakeApp) => "no chat, or more than one, is called " + what + ". Give its id; " + cmd(a) + " oncall status lists the chats that are covered. Nothing changed",
@@ -83,7 +84,8 @@ const zh: Texts = {
   held: (owner, a, chat, me) => "没有改动：这个聊天在 " + owner + " 手里。用户在这个会话里说了由你接过来，才运行：" + cmd(a) + " handoff " + quote(chat) + " --to " + me,
   refused: (owner, a, chat, me) => "没发出去：这个聊天整个交给了 " + owner + "，只有它能在那里说话。要转告的事用：ocs dm " + owner + " \"…\"。用户在这个会话里说了由你接过来，才运行：" + cmd(a) + " handoff " + quote(chat) + " --to " + me,
   which: "没发出去：这里有聊天整个交给了会话，这条发给哪个聊天认不出来。请用聊天的编号指定。",
-  channels: "Slack 频道还不能整个接手，只能接手私聊。频道里可以盯一条消息：shikigami slack watch <频道>/<ts>。没有改动",
+  scope: "你的 Slack 应用还不能读频道。用户可以这样开通：shikigami slack connect channels。没有改动",
+  inThreads: "在频道里要回在讨论串里：shikigami slack reply -- --reply-to <消息 ID> --text '…'。读一个串：shikigami slack read <消息 ID>。最近 200 条消息下面的串有新回复，大约一分钟内会告诉你。",
   empty: (a) => "这个聊天最近七天没有消息。先用 " + cmd(a) + " send 发第一条，再接手。没有改动",
   noChat: (why) => "读不到这个聊天：" + why + "。没有改动",
   noName: (what, a) => "没有叫「" + what + "」的聊天，或者不止一个。请用聊天的编号；" + cmd(a) + " oncall status 会列出值班接管的聊天。没有改动",
@@ -153,7 +155,7 @@ export interface TakeDeps {
 
 /** The last messages of a chat, oldest first. A page that is full lacks the newest, so a shorter time is asked for then. */
 async function recent(source: ChatSource, chat: string, now: number, T: Texts): Promise<Message[]> {
-  const look = async (ms: number) => { const r = await source.listChat("user", chat, new Date(now - ms).toISOString()); if (!r.ok) throw Error(T.noChat(r.error.message || r.error.type)); return r.value; };
+  const look = async (ms: number) => { const r = await source.listChat("user", chat, new Date(now - ms).toISOString()); if (!r.ok) throw Error(r.error.subtype === "missing_scope" ? T.scope : T.noChat(r.error.message || r.error.type)); return r.value; };
   let got: { messages: Message[]; hasMore: boolean } = { messages: [], hasMore: false };
   for (const ms of [OPEN_MS, 3 * 3_600_000, 30 * 60_000, 5 * 60_000]) { got = await look(ms); if (!got.hasMore) break; }
   if (got.messages.length === 0) got = await look(7 * 86_400_000);
@@ -161,8 +163,22 @@ async function recent(source: ChatSource, chat: string, now: number, T: Texts): 
   const at = (m: Message) => Number(m.message_position ?? 0);
   return got.messages.filter((m) => typeof m.message_id === "string").sort((a, b) => at(a) - at(b));
 }
+/** What waits in a chat, also in its threads where the app lists those apart. */
+async function openOnes(source: ChatSource, chat: string, rows: Message[], self: readonly string[], group: boolean, all: boolean, now: number, T: Texts): Promise<Message[]> {
+  const main = await openIn(source, rows, self, group, all, now);
+  if (source.threadsOf === undefined) return main;
+  const r = await source.threadsOf("user", chat, now - OPEN_MS);
+  if (!r.ok) throw Error(T.noChat(r.error.message || r.error.type));
+  const own = (m: Message) => m.sender?.id !== undefined && self.includes(m.sender.id), settled = new Set<string>(), inside: Message[] = [];
+  for (const thread of r.value) {
+    const last = thread.findLastIndex((m) => own(m) && m.deleted !== true);
+    if (last > 0) settled.add(String(thread[0]!.message_id));
+    inside.push(...meantInThread(thread, own, self, !group || all).filter((m) => thread.indexOf(m) > last && (messageTime(m) ?? now) > now - OPEN_MS));
+  }
+  return [...main.filter((m) => !settled.has(String(m.message_id))), ...inside].sort((a, b) => Number(a.message_position ?? 0) - Number(b.message_position ?? 0));
+}
 /** What came after the last word from the user's account and is meant for them. */
-async function openOnes(source: ChatSource, rows: Message[], self: readonly string[], group: boolean, all: boolean, now: number): Promise<Message[]> {
+async function openIn(source: ChatSource, rows: Message[], self: readonly string[], group: boolean, all: boolean, now: number): Promise<Message[]> {
   const own = (m: Message) => m.sender?.id !== undefined && self.includes(m.sender.id), last = rows.findLastIndex((m) => own(m) && m.deleted !== true);
   const after = rows.slice(last + 1).filter((m) => m.deleted !== true && m.msg_type !== "system" && (messageTime(m) ?? now) > now - OPEN_MS);
   if (!group || all) return after;
@@ -176,7 +192,7 @@ async function chatOf(d: TakeDeps, what: string, T: Texts): Promise<Found> {
   if (!d.P.ids.chat.test(what)) { const hit = await d.find(what).catch(() => undefined); if (hit === undefined) throw Error(T.noName(what, app)); return hit; }
   const old = handedTo(readState(d.env, d.P), what)?.sole;
   const mode = await d.P.source(d.run).chatMode("user", what);
-  if (!mode.ok) throw Error(T.noChat(mode.error.message || mode.error.type));
+  if (!mode.ok) throw Error(mode.error.subtype === "missing_scope" ? T.scope : T.noChat(mode.error.message || mode.error.type));
   return { chat: what, name: old?.name ?? "", ...(old?.peer !== undefined ? { peer: old.peer } : {}), ...(mode.value === "group" ? { group: true as const } : {}) };
 }
 function briefing(d: TakeDeps, chat: string, brief: string | undefined, T: Texts): string[] {
@@ -193,7 +209,6 @@ export async function take(d: TakeDeps, what: string, o: { all?: boolean; to?: s
   const { env, P } = d, app = P.id as TakeApp, T = takeTexts(d.lang), title = APPS[app][d.lang];
   if (o.to === undefined && d.me.length === 0) throw Error(T.noSession);
   const to = await chatOf(d, what, T), { chat } = to, group = to.group === true;
-  if (app === "slack" && group) throw Error(T.channels);
   let owner = d.me[0]!, live: ReadonlyMap<string, string> | null = null;
   if (o.to !== undefined) {
     live = await d.live();
@@ -209,7 +224,7 @@ export async function take(d: TakeDeps, what: string, o: { all?: boolean; to?: s
   if (top === undefined) throw Error(T.empty(app));
   const theirs = group ? undefined : rows.findLast((m) => m.sender?.id !== undefined && !self.includes(m.sender.id))?.sender;
   const name = (to.name || theirs?.name || "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim() || chat, peer = to.peer ?? theirs?.id;
-  const waiting = await openOnes(source, rows, self, group, all, now), position = Number(top.message_position), at = Number.isFinite(position) ? position : null;
+  const waiting = await openOnes(source, chat, rows, self, group, all, now, T), position = Number(top.message_position), at = Number.isFinite(position) ? position : null;
   let open: string[] = [], busy: string[] = [];
   const by = mine ? undefined : d.me[0];
   const { from, undo } = moveChat(env, { chat, name, ...(peer !== undefined ? { peer } : {}), ...(group ? { group: true as const } : {}), ...(all ? { all: true as const } : {}), latest: { id: top.message_id!, position: at, thread: null } }, owner, () => ({ back: () => {} }), by, now, P, (state, sole) => {
@@ -224,12 +239,12 @@ export async function take(d: TakeDeps, what: string, o: { all?: boolean; to?: s
     for (const id of [...open, top.message_id!]) if (!state.handled.includes(id)) state.handled.push(id);
     if (state.orphans?.[chat] !== undefined) delete state.orphans[chat];
     // Closed before it could answer: then these count as unseen again.
-    sole.sent = waiting.filter((m) => open.includes(m.message_id!)).slice(-50).map((m) => ({ id: m.message_id!, at: now, ...(Number.isFinite(Number(m.message_position)) ? { position: Number(m.message_position) } : {}) }));
+    sole.sent = waiting.filter((m) => open.includes(m.message_id!)).slice(-50).map((m) => ({ id: m.message_id!, at: now, ...placed(m) }));
     if (at !== null) state.chats["user:" + chat] = Math.max(state.chats["user:" + chat] ?? -Infinity, at);
   });
   const first = app === "wechat" ? await d.first?.() ?? "" : "", how = voiceLine(env, inChinese(T.data));
   const note = [T.yours(title, name, chat, group, all), ...(group && !all && app === "whatsapp" ? [T.repliesOnly] : []), ...(open.length > 0 ? [T.open(open)] : []), ...(busy.length > 0 ? [T.busy(busy)] : []), ...(open.length + busy.length === 0 ? [T.none] : []),
-    T.read(readCommand(app, chat, first)), T.write(sendCommand(app, chat, first)), ...(how ? [how] : []), T.rules, T.data, ...(by !== undefined ? [T.report(by)] : []), T.finish(app, chat), ...briefing(d, chat, o.brief, T)].join("\n");
+    T.read(readCommand(app, chat, first)), T.write(sendCommand(app, chat, first)), ...(app === "slack" && group ? [T.inThreads] : []), ...(how ? [how] : []), T.rules, T.data, ...(by !== undefined ? [T.report(by)] : []), T.finish(app, chat), ...briefing(d, chat, o.brief, T)].join("\n");
   if (mine) d.say(note);
   else {
     const code = await d.deliver(owner, note);
@@ -249,7 +264,7 @@ export async function giveBack(d: TakeDeps, what: string): Promise<void> {
   if (d.me.length > 0 && !mineIs(w.owner, d.me)) throw Error(T.notYours(w.owner));
   // Read now: what the poller knows may be a round old, and the answer this session just sent is not in it.
   const now = Date.now(), source = P.source(d.run);
-  const open = await (async () => openOnes(source, await recent(source, w.chat, now, T), await d.self(), w.sole.group === true, w.sole.all === true, now))().then((x) => x.map((m) => m.message_id!), () => [...(w.sole.sent ?? []), ...(w.sole.waiting ?? [])].filter((x) => x.done !== true).map((x) => x.id));
+  const open = await (async () => openOnes(source, w.chat, await recent(source, w.chat, now, T), await d.self(), w.sole.group === true, w.sole.all === true, now, T))().then((x) => x.map((m) => m.message_id!), () => [...(w.sole.sent ?? []), ...(w.sole.waiting ?? [])].filter((x) => x.done !== true).map((x) => x.id));
   const over = updateState(env, P, (state) => {
     const x = handed(state, now).find((y) => y.chat === w.chat);
     if (x === undefined || x.owner !== w.owner) return false;
